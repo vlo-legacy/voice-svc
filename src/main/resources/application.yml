@@ -1,0 +1,81 @@
+server:
+  port: 8099
+spring:
+  kafka:
+    bootstrap-servers: 192.168.24.101:9092
+    producer:
+      retries: 3
+      batch-size: 16384
+      buffer-memory: 33554432
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+  datasource:
+    url: jdbc:postgresql://192.168.24.101:5432/vlo_user
+    username: postgres
+    password: Haha123
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    open-in-view: false
+    show-sql: true
+  #jackson:
+    #default-property-inclusion: NON_NULL
+  security:
+    public-paths: /actuator/**,/v3/api-docs/**,/swagger-ui/**,/.well-known/jwks.json
+springdoc:
+  api-docs:
+    path: /swagger-ui/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, prometheus
+  endpoint:
+    health:
+      show-details: always
+    prometheus:
+      access: unrestricted
+  health:
+    ssl:
+      enabled: false
+    ping:
+      enabled: false
+    diskspace:
+      enabled: false
+
+minio:
+  url: http://192.168.24.101:9000
+  accessKey: 600cMQlpE1fE98Ffrzik
+  secretKey: Adt3yLmaSgww76PCUVit1tIwKXRhfsMl8ct3sjGS
+  bucketName: vlo
+file:
+  endpoint: /v1/file
+
+services:
+  score:
+#    url: http://localhost:8082
+    url: http://192.168.24.101:8603
+
+kafka:
+  topic:
+    action-log: True-Action-Log
+
+app:
+  encryption:
+    key: K9x#mP2$vL5nQ8@jR4tY7*wF3hD6cB1
+  services:
+    score-service:
+      #url: http://localhost:8082
+      url: http://192.168.24.101:8603
+    otp-service:
+      url: http://192.168.24.101:8601
+#      url: http://localhost:8085
+    ory-service:
+      url: http://192.168.22.105:4433
+      jwt-secret: 123
+    ory-service-private:
+      url: http://192.168.22.105:4434

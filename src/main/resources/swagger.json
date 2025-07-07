@@ -1,0 +1,140 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Truecaller User Service API",
+    "version": "1.0.0",
+    "description": "API documentation for Truecaller User Service"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local development server"
+    }
+  ],
+  "paths": {
+    "/v1/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Login with phone number and OTP",
+        "description": "Authenticate user using phone number and OTP, return session token",
+        "operationId": "login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LoginRequest": {
+        "type": "object",
+        "required": ["phone", "otp", "transactionId"],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "User's phone number",
+            "example": "0123456789"
+          },
+          "otp": {
+            "type": "string",
+            "description": "One-time password received via SMS",
+            "example": "123456"
+          },
+          "transactionId": {
+            "type": "string",
+            "description": "Transaction ID from OTP verification",
+            "example": "abc123"
+          },
+          "step": {
+            "type": "string",
+            "enum": ["LOGIN"],
+            "description": "Step of the authentication process",
+            "default": "LOGIN"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "description": "User's unique identifier",
+                "example": "550e8400-e29b-41d4-a716-446655440000"
+              },
+              "sessionToken": {
+                "type": "string",
+                "description": "Ory session token for authentication",
+                "example": "ory_st_123456789"
+              },
+              "message": {
+                "type": "string",
+                "description": "Response message",
+                "example": "Login successful"
+              }
+            }
+          },
+          "code": {
+            "type": "integer",
+            "description": "HTTP status code",
+            "example": 200
+          },
+          "message": {
+            "type": "string",
+            "description": "Response message",
+            "example": "Success"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "null"
+          },
+          "code": {
+            "type": "integer",
+            "description": "HTTP status code",
+            "example": 400
+          },
+          "message": {
+            "type": "string",
+            "description": "Error message",
+            "example": "Invalid OTP"
+          }
+        }
+      }
+    }
+  }
+} 

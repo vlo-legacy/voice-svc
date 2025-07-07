@@ -1,0 +1,174 @@
+version: '3.8'
+
+services:
+  kratos:
+    image: oryd/kratos:v1.0.0
+    depends_on:
+      - kratos-migrate
+    ports:
+      - "4433:4433" # public
+      - "4434:4434" # admin
+    environment:
+      - DSN=postgres://postgres:Haha123@192.168.24.101:5432/kratos?sslmode=disable
+      - LOG_LEVEL=debug
+      # URLs with consistent IP addresses
+      - SELFSERVICE_FLOWS_ERROR_UI_URL=http://192.168.24.101:4455/error
+      - SELFSERVICE_FLOWS_SETTINGS_UI_URL=http://192.168.24.101:4455/settings
+      - SELFSERVICE_FLOWS_RECOVERY_UI_URL=http://192.168.24.101:4455/recovery
+      - SELFSERVICE_FLOWS_VERIFICATION_UI_URL=http://192.168.24.101:4455/verification
+      - SELFSERVICE_FLOWS_LOGIN_UI_URL=http://192.168.24.101:4455/login
+      - SELFSERVICE_FLOWS_REGISTRATION_UI_URL=http://192.168.24.101:4455/registration
+      - SELFSERVICE_DEFAULT_BROWSER_RETURN_URL=http://192.168.24.101:4455/
+      - SERVE_PUBLIC_BASE_URL=http://192.168.24.101:4433/
+      - SERVE_ADMIN_BASE_URL=http://192.168.24.101:4434/
+      - SELFSERVICE_ALLOWED_RETURN_URLS=http://192.168.24.101:4455/
+      # CORS settings - more permissive for development
+      - SERVE_PUBLIC_CORS_ENABLED=true
+      - SERVE_PUBLIC_CORS_ALLOWED_ORIGINS=*
+      - SERVE_PUBLIC_CORS_ALLOWED_METHODS=POST,GET,PUT,DELETE,PATCH
+      - SERVE_PUBLIC_CORS_ALLOWED_HEADERS=Authorization,Content-Type,X-Session-Token
+      # Session settings - fix for redirect loops
+      - SESSION_COOKIE_SAME_SITE=Lax
+      - SESSION_COOKIE_PERSISTENT=true
+      - SESSION_COOKIE_PATH=/
+    volumes:
+      - ./config/kratos:/etc/config/kratos
+    command: serve --config /etc/config/kratos/kratos.yml --watch-courier --dev
+    restart: unless-stopped
+    networks:
+      - ory-network
+
+  kratos-migrate:
+    image: oryd/kratos:v1.0.0
+    environment:
+      - DSN=postgres://postgres:Haha123@192.168.24.101:5432/kratos?sslmode=disable
+    volumes:
+      - ./config/kratos:/etc/config/kratos
+    command: migrate -c /etc/config/kratos/kratos.yml sql -e --yes
+    restart: on-failure
+    networks:
+      - ory-network
+
+  hydra:
+    image: oryd/hydra:v2.1.1
+    depends_on:
+      - hydra-migrate
+    ports:
+      - "4444:4444" # public
+      - "4445:4445" # admin
+    environment:
+      - DSN=postgres://postgres:Haha123@192.168.24.101:5432/hydra?sslmode=disable
+      - URLS_SELF_ISSUER=http://192.168.24.101:4444
+      - URLS_LOGIN=http://192.168.24.101:4455/auth/login
+      - URLS_CONSENT=http://192.168.24.101:4455/auth/consent
+      - SERVE_TLS_ALLOW_TERMINATION_FROM=0.0.0.0/0
+      - SERVE_PUBLIC_CORS_ENABLED=true
+      - SERVE_ADMIN_BASE_URL=http://192.168.24.101:4445
+      - HYDRA_ADMIN_URL=http://192.168.24.101:4445
+      - SECRETS_SYSTEM=ThisIsAVerySecretSecretAtLeast32BytesLong
+      - LOG_LEVEL=trace
+      - OAUTH2_EXPOSE_INTERNAL_ERRORS=true
+      - DEV=true
+      - LOG_LEAK_SENSITIVE_VALUES=true
+      - COOKIES_SAME_SITE_MODE=Lax
+      - SERVE_ADMIN_CORS_ENABLED=true
+      - SERVE_ADMIN_CORS_ALLOWED_ORIGINS=*
+      - SERVE_ADMIN_CORS_ALLOWED_METHODS=POST,GET,PUT,DELETE,PATCH
+      - SERVE_ADMIN_CORS_ALLOWED_HEADERS=Authorization,Content-Type
+      - SERVE_PUBLIC_TLS_ENABLED=false
+      - SERVE_ADMIN_TLS_ENABLED=false
+      - OAUTH2_GRANT_TYPE_PASSWORD_ENABLED=true
+      - OAUTH2_CLIENT_CREDENTIALS_DEFAULT_GRANT_ALLOWED_SCOPE=true
+      - OAUTH2_PKCE_ENFORCED=false        # For testing only
+      - OAUTH2_REFRESH_TOKEN_HOOK=file:///etc/config/hydra/refresh.js
+      - OIDC_DYNAMIC_CLIENT_REGISTRATION_DEFAULT_SCOPE=openid offline_access
+      - OIDC_SUBJECT_IDENTIFIERS_ENABLED=true
+      - OIDC_SUBJECT_IDENTIFIERS_SUPPORTED_TYPES=public,pairwise
+      - STRATEGIES_ACCESS_TOKEN=jwt
+      - STRATEGIES_SCOPE=wildcard
+      - SERVE_COOKIES_SAME_SITE_MODE=Lax
+      - WEBFINGER_OIDC_DISCOVERY_USERINFO_URL=http://192.168.24.101:4444/userinfo
+      - WEBFINGER_OIDC_DISCOVERY_TOKEN_URL=http://192.168.24.101:4444/oauth2/token
+      - WEBFINGER_OIDC_DISCOVERY_AUTH_URL=http://192.168.24.101:4444/oauth2/auth
+      - WEBFINGER_OIDC_DISCOVERY_JWKS_URL=http://192.168.24.101:4444/.well-known/jwks.json
+      - URLS_SELF_PUBLIC=http://192.168.24.101:4444
+      - URLS_SELF_ADMIN=http://192.168.24.101:4445
+      - SERVE_ADMIN_REDIRECT_API=false
+      - OAUTH2_ACCESS_TOKEN_STRATEGY=jwt
+      - OIDC_SUBJECT_IDENTIFIERS_PAIRWISE_SALT=yoursalt
+      - SERVE_PUBLIC_CORS_ALLOWED_ORIGINS=*
+      - SERVE_PUBLIC_CORS_ALLOWED_METHODS=POST,GET,PUT,DELETE,PATCH,OPTIONS
+      - SERVE_PUBLIC_CORS_ALLOWED_HEADERS=Authorization,Content-Type,X-Session-Token
+    command: serve all --dev
+    restart: unless-stopped
+    networks:
+      - ory-network
+    
+  hydra-migrate:
+    image: oryd/hydra:v2.1.1
+    environment:
+      - DSN=postgres://postgres:Haha123@192.168.24.101:5432/hydra?sslmode=disable
+    command: migrate sql -e --yes
+    restart: on-failure
+    networks:
+      - ory-network
+
+  oathkeeper:
+    image: oryd/oathkeeper:v0.40.6
+    ports:
+      - "4456:4456" # public
+      - "4457:4457" # admin
+    environment:
+      - LOG_LEVEL=debug
+    volumes:
+      - ./config/oathkeeper:/etc/config/oathkeeper
+    command: serve --config /etc/config/oathkeeper/oathkeeper.yml
+    restart: unless-stopped
+    networks:
+      - ory-network
+
+  kratos-selfservice-ui-node:
+    image: oryd/kratos-selfservice-ui-node:v1.0.0
+    depends_on:
+      - kratos
+      - hydra
+    environment:
+      - KRATOS_PUBLIC_URL=http://kratos:4433/
+      - KRATOS_BROWSER_URL=http://192.168.24.101:4433/
+      - PORT=4455
+      - SECURITY_MODE=
+      - HYDRA_ADMIN_URL=http://192.168.24.101:4445
+      - HYDRA_PUBLIC_URL=http://192.168.24.101:4444
+      - COOKIE_SECRET=SomeCookieSecret
+      - CSRF_COOKIE_NAME=__HOST-csrf
+      - CSRF_COOKIE_SECRET=SomeCsrfSecret
+      - COOKIE_SECURE=false
+      - SERVE_PUBLIC_CORS_ENABLED=true
+      - COOKIE_SAME_SITE=lax
+      - BASE_URL=http://192.168.24.101:4455/
+      - NODE_ENV=development
+      - DEBUG=ory*
+      - LOG_LEVEL=trace
+    ports:
+      - "4455:4455"
+    restart: unless-stopped
+    networks:
+      - ory-network
+
+  hydra-admin-ui:
+    image: jmorganca/hydra-ui:latest
+    ports:
+      - "4477:80"
+    environment:
+      - HYDRA_ADMIN_URL=http://192.168.24.101:4445
+      - PUBLIC_URL=http://192.168.24.101:4444
+      - HYDRA_PROXY_URL=http://192.168.24.101:4445
+    restart: unless-stopped
+    depends_on:
+      - hydra
+    networks:
+      - ory-network
+
+networks:
+  ory-network:
+    driver: bridge
