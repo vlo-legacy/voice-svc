@@ -1,6 +1,7 @@
 package vn.f19.vlo.app.dto.webrtc;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 import vn.f19.vlo.app.common.enums.SignalingType;
 

@@ -588,6 +588,7 @@
                             <textarea id="signalingPayload" placeholder="Enter WebRTC SDP or ICE candidate data"></textarea>
                         </div>
                         <button onclick="sendSignalingMessage()">Send Message</button>
+                        <button onclick="debugCallState()" class="success">🐛 Debug Call State</button>
                     </div>
 
                     <div class="form-group">
@@ -723,6 +724,12 @@
         let isMuted = false;
         let isVideoEnabled = false;
         let pendingIceCandidates = []; // Queue for ICE candidates received before remote description
+        let callState = {
+            isCaller: false,
+            isCallee: false,
+            remoteUserId: null,
+            callSessionId: null
+        };
 
         // TURN Server Configuration
         const rtcConfiguration = {
@@ -1076,7 +1083,15 @@
                 if (response && response.success) {
                     currentCallSession = response.data.callSessionId;
                     document.getElementById('actionCallSessionId').value = currentCallSession;
+                    
+                    // Set call state - we are the caller
+                    callState.isCaller = true;
+                    callState.isCallee = false;
+                    callState.remoteUserId = calleeId;
+                    callState.callSessionId = currentCallSession;
+                    
                     showNotification('📞 Call initiated, waiting for answer...', 'info');
+                    logMessage(`Call state set: caller to ${calleeId}`);
                     
                     // Update UI to show call in progress
                     updateCallUI(true);
@@ -1128,7 +1143,15 @@
                 if (response && response.success) {
                     currentCallSession = callSessionId;
                     isCallActive = true;
+                    
+                    // Set call state - we are the callee
+                    callState.isCaller = false;
+                    callState.isCallee = true;
+                    callState.remoteUserId = currentIncomingCall.callerId;
+                    callState.callSessionId = callSessionId;
+                    
                     showNotification('✅ Call accepted', 'success');
+                    logMessage(`Call state set: callee accepting from ${currentIncomingCall.callerId}`);
                     
                     // Update UI to show call in progress
                     updateCallUI(true);
@@ -1167,6 +1190,14 @@
             // Clear pending ICE candidates
             pendingIceCandidates = [];
             
+            // Reset call state
+            callState = {
+                isCaller: false,
+                isCallee: false,
+                remoteUserId: null,
+                callSessionId: null
+            };
+            
             currentCallSession = null;
             isCallActive = false;
             isMuted = false;
@@ -1180,16 +1211,43 @@
         }
 
         async function sendIceCandidate(candidate) {
-            if (!currentCallSession) return;
+            if (!currentCallSession) {
+                logMessage('Error: No active call session for ICE candidate');
+                return;
+            }
+            
+            // Use the call state to determine receiver
+            let receiverId = callState.remoteUserId;
+            
+            // Fallback to legacy method if call state is not set
+            if (!receiverId) {
+                if (currentIncomingCall) {
+                    receiverId = currentIncomingCall.callerId;
+                } else {
+                    receiverId = document.getElementById('calleeId').value;
+                }
+            }
+            
+            if (!receiverId) {
+                logMessage('Error: Cannot determine receiverId for ICE candidate');
+                showNotification('❌ Failed to send ICE candidate - no receiver', 'error');
+                return;
+            }
             
             const requestBody = {
                 callSessionId: currentCallSession,
-                receiverId: currentIncomingCall ? currentIncomingCall.callerId : document.getElementById('calleeId').value,
+                receiverId: receiverId,
                 type: 'ICE_CANDIDATE',
                 payload: JSON.stringify(candidate)
             };
 
-            await makeApiCall('/v1/webrtc/signaling/send', 'POST', requestBody);
+            try {
+                await makeApiCall('/v1/webrtc/signaling/send', 'POST', requestBody);
+                logMessage(`ICE candidate sent successfully to ${receiverId}`);
+            } catch (error) {
+                logMessage('Failed to send ICE candidate: ' + error.message);
+                showNotification('❌ Failed to send ICE candidate', 'error');
+            }
         }
 
         async function handleRemoteOffer(offer) {
@@ -1398,6 +1456,26 @@
         window.addEventListener('load', function() {
             loadDevices();
         });
+
+        // Debug Functions
+        function debugCallState() {
+            const debugInfo = {
+                callState: callState,
+                currentCallSession: currentCallSession,
+                currentIncomingCall: currentIncomingCall,
+                isCallActive: isCallActive,
+                peerConnectionState: peerConnection ? peerConnection.connectionState : 'null',
+                iceConnectionState: peerConnection ? peerConnection.iceConnectionState : 'null',
+                userId: document.getElementById('userId').value,
+                calleeId: document.getElementById('calleeId').value
+            };
+            
+            logMessage('=== CALL STATE DEBUG ===');
+            logMessage(JSON.stringify(debugInfo, null, 2));
+            
+            console.log('Call State Debug:', debugInfo);
+            showNotification('🐛 Call state logged to console', 'info');
+        }
 
         // TURN Server Configuration Functions
         function updateTurnConfig() {
