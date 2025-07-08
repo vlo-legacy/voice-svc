@@ -33,6 +33,12 @@ public class WebSocketNotificationService {
             notification.put("status", callSession.getStatus());
             notification.put("timestamp", callSession.getStartTime());
             
+            // Include session description (SDP offer) for WebRTC
+            if (callSession.getSessionDescription() != null && !callSession.getSessionDescription().isEmpty()) {
+                notification.put("sessionDescription", callSession.getSessionDescription());
+                log.debug("Including SDP offer in call notification");
+            }
+            
             String destination = "/queue/call-notifications";
             String userId = callSession.getCalleeId().toString();
             

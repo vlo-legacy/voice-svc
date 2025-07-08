@@ -722,6 +722,7 @@
         let isCallActive = false;
         let isMuted = false;
         let isVideoEnabled = false;
+        let pendingIceCandidates = []; // Queue for ICE candidates received before remote description
 
         // TURN Server Configuration
         const rtcConfiguration = {
@@ -1100,6 +1101,18 @@
                     return;
                 }
 
+                // Set remote description (SDP offer) first
+                if (currentIncomingCall && currentIncomingCall.offer) {
+                    logMessage('Setting remote description from stored offer');
+                    await peerConnection.setRemoteDescription(new RTCSessionDescription(currentIncomingCall.offer));
+                    
+                    // Process any pending ICE candidates
+                    await processPendingIceCandidates();
+                } else {
+                    // If no offer stored, try to get it from the call notification
+                    logMessage('No stored offer found, this might cause issues');
+                }
+
                 // Create answer
                 const answer = await peerConnection.createAnswer();
                 await peerConnection.setLocalDescription(answer);
@@ -1151,6 +1164,9 @@
                 remoteStream = null;
             }
             
+            // Clear pending ICE candidates
+            pendingIceCandidates = [];
+            
             currentCallSession = null;
             isCallActive = false;
             isMuted = false;
@@ -1195,6 +1211,9 @@
             try {
                 await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
                 logMessage('Remote answer set successfully');
+                
+                // Process any pending ICE candidates after setting remote description
+                await processPendingIceCandidates();
             } catch (error) {
                 logMessage('Failed to set remote answer: ' + error.message);
             }
@@ -1204,11 +1223,39 @@
             if (!peerConnection) return;
             
             try {
-                await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
-                logMessage('Remote ICE candidate added successfully');
+                // Check if remote description is set
+                if (peerConnection.remoteDescription) {
+                    await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+                    logMessage('Remote ICE candidate added successfully');
+                } else {
+                    // Queue the candidate for later processing
+                    pendingIceCandidates.push(candidate);
+                    logMessage('ICE candidate queued (remote description not set yet)');
+                }
             } catch (error) {
                 logMessage('Failed to add remote ICE candidate: ' + error.message);
             }
+        }
+
+        async function processPendingIceCandidates() {
+            if (pendingIceCandidates.length === 0) {
+                logMessage('No pending ICE candidates to process');
+                return;
+            }
+            
+            logMessage(`Processing ${pendingIceCandidates.length} pending ICE candidates`);
+            
+            for (const candidate of pendingIceCandidates) {
+                try {
+                    await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+                    logMessage('Pending ICE candidate added successfully');
+                } catch (error) {
+                    logMessage('Failed to add pending ICE candidate: ' + error.message);
+                }
+            }
+            
+            // Clear the pending candidates
+            pendingIceCandidates = [];
         }
 
         function toggleMute() {
@@ -1498,11 +1545,29 @@
         // Call Notification Handlers
         function handleCallNotification(notification) {
             if (notification.type === 'CALL_INVITATION') {
+                logMessage('Incoming call notification received from: ' + notification.callerId);
                 showIncomingCall(notification);
+                
+                // Handle SDP offer if included in call notification
+                if (notification.sessionDescription) {
+                    try {
+                        const offer = JSON.parse(notification.sessionDescription);
+                        logMessage('Received SDP offer in call notification');
+                        logMessage('SDP offer type: ' + offer.type);
+                        // Store the offer for when the call is accepted
+                        currentIncomingCall.offer = offer;
+                    } catch (error) {
+                        logMessage('Failed to parse SDP offer from call notification: ' + error.message);
+                    }
+                } else {
+                    logMessage('Warning: No SDP offer found in call notification');
+                }
             } else if (notification.type === 'CALL_STATUS_UPDATE') {
                 showNotification(`Call ${notification.status}: ${notification.callSessionId}`, 'info');
+                logMessage('Call status update: ' + notification.status);
                 if (notification.status === 'ENDED' || notification.status === 'REJECTED') {
                     hideIncomingCall();
+                    endCurrentCall();
                 }
             }
         }
