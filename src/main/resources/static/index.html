@@ -444,7 +444,35 @@
                 
                 <!-- Audio Elements -->
                 <audio id="localAudio" autoplay muted style="display: none;"></audio>
-                <audio id="remoteAudio" autoplay style="display: none;"></audio>
+                <audio id="remoteAudio" autoplay controls style="width: 100%; margin: 10px 0;"></audio>
+                
+                <!-- Audio Debug -->
+                <div id="audioDebug" class="form-group">
+                    <h3>🔊 Audio Debug</h3>
+                    <div class="form-row">
+                        <div>
+                            <label>Local Audio Status:</label>
+                            <span id="localAudioStatus">Not initialized</span>
+                        </div>
+                        <div>
+                            <label>Remote Audio Status:</label>
+                            <span id="remoteAudioStatus">Waiting for stream</span>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <button onclick="testLocalAudio()" class="success">🎤 Test Microphone</button>
+                            <button onclick="testRemoteAudio()" class="success">🔊 Test Speaker</button>
+                            <button onclick="debugAudioStreams()" class="success">🐛 Debug Audio</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <button onclick="fixAudioIssues()" class="danger">🔧 Fix Audio Issues</button>
+                            <label style="color: #666; font-size: 12px;">Click if you can't hear anything during calls</label>
+                        </div>
+                    </div>
+                </div>
                 
                 <!-- Device Selection -->
                 <div class="form-group">
@@ -971,6 +999,8 @@
         async function initializeDevices() {
             try {
                 showNotification('🎤 Requesting microphone access...', 'info');
+                updateAudioStatus('localAudioStatus', '⏳ Requesting access...');
+                
                 localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
                 
                 // Create audio element for local stream preview
@@ -980,12 +1010,34 @@
                     localAudio.muted = true; // Prevent feedback
                 }
                 
+                // Check audio tracks
+                const audioTracks = localStream.getAudioTracks();
+                if (audioTracks.length > 0) {
+                    const track = audioTracks[0];
+                    logMessage(`Local audio initialized: ${track.label}, enabled: ${track.enabled}, readyState: ${track.readyState}`);
+                    updateAudioStatus('localAudioStatus', `✅ ${track.label} (ready)`);
+                } else {
+                    logMessage('Warning: No local audio tracks found');
+                    updateAudioStatus('localAudioStatus', '⚠️ No audio tracks');
+                }
+                
                 showNotification('✅ Microphone access granted', 'success');
                 logMessage('Local media stream initialized');
                 return true;
             } catch (error) {
+                updateAudioStatus('localAudioStatus', '❌ Access denied');
                 showNotification('❌ Failed to access microphone: ' + error.message, 'error');
                 logMessage('Failed to get user media: ' + error.message);
+                
+                // Provide helpful error messages
+                if (error.name === 'NotAllowedError') {
+                    showNotification('🔒 Please allow microphone access in your browser', 'error');
+                } else if (error.name === 'NotFoundError') {
+                    showNotification('🎤 No microphone found on your device', 'error');
+                } else if (error.name === 'NotReadableError') {
+                    showNotification('🎤 Microphone is being used by another application', 'error');
+                }
+                
                 return false;
             }
         }
@@ -1008,6 +1060,29 @@
                     const remoteAudio = document.getElementById('remoteAudio');
                     if (remoteAudio) {
                         remoteAudio.srcObject = remoteStream;
+                        
+                        // Ensure audio plays
+                        remoteAudio.play().then(() => {
+                            logMessage('Remote audio started playing');
+                            updateAudioStatus('remoteAudioStatus', '✅ Playing remote audio');
+                            showNotification('🔊 Remote audio connected!', 'success');
+                        }).catch(error => {
+                            logMessage('Failed to play remote audio: ' + error.message);
+                            updateAudioStatus('remoteAudioStatus', '❌ Failed to play');
+                            showNotification('❌ Remote audio failed to play', 'error');
+                        });
+                        
+                        // Check for audio tracks
+                        const audioTracks = remoteStream.getAudioTracks();
+                        if (audioTracks.length > 0) {
+                            logMessage(`Remote audio tracks: ${audioTracks.length}`);
+                            audioTracks.forEach((track, index) => {
+                                logMessage(`Track ${index}: ${track.label}, enabled: ${track.enabled}, readyState: ${track.readyState}`);
+                            });
+                        } else {
+                            logMessage('Warning: No remote audio tracks found');
+                            updateAudioStatus('remoteAudioStatus', '⚠️ No audio tracks');
+                        }
                     }
                 };
                 
@@ -1452,9 +1527,54 @@
             }
         }
 
+        // Audio troubleshooting function
+        async function fixAudioIssues() {
+            showNotification('🔧 Attempting to fix audio issues...', 'info');
+            
+            try {
+                const remoteAudio = document.getElementById('remoteAudio');
+                
+                // Ensure audio is not muted
+                if (remoteAudio.muted) {
+                    remoteAudio.muted = false;
+                    logMessage('Unmuted remote audio element');
+                }
+                
+                // Set volume to 50% if it's 0
+                if (remoteAudio.volume === 0) {
+                    remoteAudio.volume = 0.5;
+                    logMessage('Set remote audio volume to 50%');
+                }
+                
+                // Try to play the audio
+                if (remoteAudio.paused) {
+                    await remoteAudio.play();
+                    logMessage('Started playing remote audio');
+                }
+                
+                // Check if browser autoplay is blocked
+                if (remoteAudio.paused) {
+                    showNotification('⚠️ Click the play button on the audio player to hear sound', 'info');
+                }
+                
+                showNotification('🔧 Audio troubleshooting completed', 'success');
+            } catch (error) {
+                showNotification('❌ Could not fix audio: ' + error.message, 'error');
+                logMessage('Audio fix failed: ' + error.message);
+            }
+        }
+
         // Load devices on page load
         window.addEventListener('load', function() {
             loadDevices();
+            
+            // Handle audio context autoplay policies
+            document.addEventListener('click', function() {
+                const audioContext = window.AudioContext || window.webkitAudioContext;
+                if (audioContext && audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+            }, { once: true });
         });
 
         // Debug Functions
@@ -1475,6 +1595,129 @@
             
             console.log('Call State Debug:', debugInfo);
             showNotification('🐛 Call state logged to console', 'info');
+        }
+
+        // Audio Debug Functions
+        async function testLocalAudio() {
+            try {
+                showNotification('🎤 Testing microphone...', 'info');
+                
+                if (!localStream) {
+                    const success = await initializeDevices();
+                    if (!success) return;
+                }
+                
+                const audioTracks = localStream.getAudioTracks();
+                if (audioTracks.length === 0) {
+                    showNotification('❌ No audio tracks found', 'error');
+                    updateAudioStatus('localAudioStatus', 'No audio tracks');
+                    return;
+                }
+                
+                const track = audioTracks[0];
+                logMessage(`Local audio track: ${track.label}, enabled: ${track.enabled}, muted: ${track.muted}, readyState: ${track.readyState}`);
+                
+                updateAudioStatus('localAudioStatus', `✅ ${track.label} (${track.enabled ? 'enabled' : 'disabled'})`);
+                showNotification('🎤 Microphone working!', 'success');
+            } catch (error) {
+                updateAudioStatus('localAudioStatus', '❌ Error: ' + error.message);
+                showNotification('❌ Microphone test failed: ' + error.message, 'error');
+            }
+        }
+
+        async function testRemoteAudio() {
+            try {
+                showNotification('🔊 Testing speaker...', 'info');
+                
+                // Create a test audio context and play a test tone
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.setValueAtTime(440, audioContext.currentTime); // A4 note
+                gainNode.gain.setValueAtTime(0.1, audioContext.currentTime); // Low volume
+                
+                oscillator.start();
+                oscillator.stop(audioContext.currentTime + 0.5); // Play for 0.5 seconds
+                
+                showNotification('🔊 Speaker test completed!', 'success');
+                logMessage('Speaker test tone played');
+            } catch (error) {
+                showNotification('❌ Speaker test failed: ' + error.message, 'error');
+                logMessage('Speaker test failed: ' + error.message);
+            }
+        }
+
+        function debugAudioStreams() {
+            const localAudio = document.getElementById('localAudio');
+            const remoteAudio = document.getElementById('remoteAudio');
+            
+            const debugInfo = {
+                localStream: {
+                    exists: !!localStream,
+                    tracks: localStream ? localStream.getTracks().map(t => ({
+                        kind: t.kind,
+                        label: t.label,
+                        enabled: t.enabled,
+                        muted: t.muted,
+                        readyState: t.readyState
+                    })) : [],
+                    audioElement: {
+                        srcObject: !!localAudio.srcObject,
+                        volume: localAudio.volume,
+                        muted: localAudio.muted
+                    }
+                },
+                remoteStream: {
+                    exists: !!remoteStream,
+                    tracks: remoteStream ? remoteStream.getTracks().map(t => ({
+                        kind: t.kind,
+                        label: t.label,
+                        enabled: t.enabled,
+                        muted: t.muted,
+                        readyState: t.readyState
+                    })) : [],
+                    audioElement: {
+                        srcObject: !!remoteAudio.srcObject,
+                        volume: remoteAudio.volume,
+                        muted: remoteAudio.muted,
+                        paused: remoteAudio.paused
+                    }
+                },
+                peerConnection: peerConnection ? {
+                    connectionState: peerConnection.connectionState,
+                    iceConnectionState: peerConnection.iceConnectionState,
+                    senders: peerConnection.getSenders().map(sender => ({
+                        track: sender.track ? {
+                            kind: sender.track.kind,
+                            enabled: sender.track.enabled,
+                            readyState: sender.track.readyState
+                        } : null
+                    })),
+                    receivers: peerConnection.getReceivers().map(receiver => ({
+                        track: receiver.track ? {
+                            kind: receiver.track.kind,
+                            enabled: receiver.track.enabled,
+                            readyState: receiver.track.readyState
+                        } : null
+                    }))
+                } : null
+            };
+            
+            logMessage('=== AUDIO STREAMS DEBUG ===');
+            logMessage(JSON.stringify(debugInfo, null, 2));
+            console.log('Audio Streams Debug:', debugInfo);
+            showNotification('🐛 Audio streams logged to console', 'info');
+        }
+
+        function updateAudioStatus(elementId, status) {
+            const element = document.getElementById(elementId);
+            if (element) {
+                element.textContent = status;
+            }
         }
 
         // TURN Server Configuration Functions
