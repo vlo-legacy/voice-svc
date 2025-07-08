@@ -444,7 +444,7 @@
                 
                 <!-- Audio Elements -->
                 <audio id="localAudio" autoplay muted style="display: none;"></audio>
-                <audio id="remoteAudio" autoplay controls style="width: 100%; margin: 10px 0;"></audio>
+                                        <audio id="remoteAudio" autoplay controls preload="auto" style="width: 100%; margin: 10px 0;" onloadedmetadata="logMessage('Remote audio metadata loaded')" onerror="logMessage('Remote audio error: ' + this.error?.message)"></audio>
                 
                 <!-- Audio Debug -->
                 <div id="audioDebug" class="form-group">
@@ -464,6 +464,7 @@
                             <button onclick="testLocalAudio()" class="success">🎤 Test Microphone</button>
                             <button onclick="testRemoteAudio()" class="success">🔊 Test Speaker</button>
                             <button onclick="debugAudioStreams()" class="success">🐛 Debug Audio</button>
+                            <button onclick="checkPeerConnection()" class="success">🔍 Check Peer Connection</button>
                         </div>
                     </div>
                     <div class="form-row">
@@ -1046,73 +1047,130 @@
             try {
                 peerConnection = new RTCPeerConnection(rtcConfiguration);
                 
-                // Add local stream to peer connection
+                // Add local stream to peer connection ONLY if we have tracks
                 if (localStream) {
-                    localStream.getTracks().forEach(track => {
-                        peerConnection.addTrack(track, localStream);
-                    });
+                    const audioTracks = localStream.getAudioTracks();
+                    if (audioTracks.length > 0) {
+                        audioTracks.forEach(track => {
+                            const sender = peerConnection.addTrack(track, localStream);
+                            logMessage(`Added local audio track: ${track.label} to peer connection`);
+                        });
+                    } else {
+                        logMessage('Warning: No local audio tracks to add to peer connection');
+                    }
+                } else {
+                    logMessage('Warning: No local stream available for peer connection');
                 }
                 
-                // Handle remote stream
+                // Handle remote stream - enhanced with better debugging
                 peerConnection.ontrack = (event) => {
-                    logMessage('Remote stream received');
-                    remoteStream = event.streams[0];
-                    const remoteAudio = document.getElementById('remoteAudio');
-                    if (remoteAudio) {
-                        remoteAudio.srcObject = remoteStream;
+                    logMessage(`Remote track received: kind=${event.track.kind}, enabled=${event.track.enabled}, readyState=${event.track.readyState}`);
+                    
+                    // Only handle audio tracks
+                    if (event.track.kind === 'audio') {
+                        remoteStream = event.streams[0];
+                        const remoteAudio = document.getElementById('remoteAudio');
                         
-                        // Ensure audio plays
-                        remoteAudio.play().then(() => {
-                            logMessage('Remote audio started playing');
-                            updateAudioStatus('remoteAudioStatus', '✅ Playing remote audio');
-                            showNotification('🔊 Remote audio connected!', 'success');
-                        }).catch(error => {
-                            logMessage('Failed to play remote audio: ' + error.message);
-                            updateAudioStatus('remoteAudioStatus', '❌ Failed to play');
-                            showNotification('❌ Remote audio failed to play', 'error');
-                        });
-                        
-                        // Check for audio tracks
-                        const audioTracks = remoteStream.getAudioTracks();
-                        if (audioTracks.length > 0) {
-                            logMessage(`Remote audio tracks: ${audioTracks.length}`);
-                            audioTracks.forEach((track, index) => {
-                                logMessage(`Track ${index}: ${track.label}, enabled: ${track.enabled}, readyState: ${track.readyState}`);
+                        if (remoteAudio && remoteStream) {
+                            remoteAudio.srcObject = remoteStream;
+                            remoteAudio.volume = 1.0; // Ensure full volume
+                            remoteAudio.muted = false; // Ensure not muted
+                            
+                            logMessage('Remote audio stream assigned to audio element');
+                            
+                            // Force play the audio
+                            remoteAudio.play().then(() => {
+                                logMessage('Remote audio started playing successfully');
+                                updateAudioStatus('remoteAudioStatus', '✅ Playing remote audio');
+                                showNotification('🔊 Remote audio connected!', 'success');
+                            }).catch(error => {
+                                logMessage('Failed to play remote audio: ' + error.message);
+                                updateAudioStatus('remoteAudioStatus', '❌ Failed to play - ' + error.name);
+                                
+                                // Handle different autoplay errors
+                                if (error.name === 'NotAllowedError') {
+                                    showNotification('⚠️ Click the play button on the audio player to hear sound', 'info');
+                                } else {
+                                    showNotification('❌ Remote audio failed to play: ' + error.message, 'error');
+                                }
                             });
+                            
+                            // Track event listeners for debugging
+                            event.track.addEventListener('ended', () => {
+                                logMessage('Remote audio track ended');
+                                updateAudioStatus('remoteAudioStatus', '⚠️ Track ended');
+                            });
+                            
+                            event.track.addEventListener('mute', () => {
+                                logMessage('Remote audio track muted');
+                                updateAudioStatus('remoteAudioStatus', '🔇 Track muted');
+                            });
+                            
+                            event.track.addEventListener('unmute', () => {
+                                logMessage('Remote audio track unmuted');
+                                updateAudioStatus('remoteAudioStatus', '🔊 Track unmuted');
+                            });
+                            
                         } else {
-                            logMessage('Warning: No remote audio tracks found');
-                            updateAudioStatus('remoteAudioStatus', '⚠️ No audio tracks');
+                            logMessage('Error: Could not find remote audio element or stream');
+                            updateAudioStatus('remoteAudioStatus', '❌ Element not found');
                         }
+                    } else {
+                        logMessage(`Ignoring non-audio track: ${event.track.kind}`);
                     }
                 };
                 
                 // Handle ICE candidates
                 peerConnection.onicecandidate = (event) => {
                     if (event.candidate && currentCallSession) {
-                        logMessage('Sending ICE candidate');
+                        logMessage(`ICE candidate: ${event.candidate.type} ${event.candidate.protocol} ${event.candidate.address || 'N/A'}`);
                         sendIceCandidate(event.candidate);
+                    } else if (!event.candidate) {
+                        logMessage('ICE gathering completed');
                     }
                 };
                 
                 // Handle connection state changes
                 peerConnection.onconnectionstatechange = () => {
-                    logMessage('Connection state: ' + peerConnection.connectionState);
-                    updateCallStatus(peerConnection.connectionState);
+                    const state = peerConnection.connectionState;
+                    logMessage(`Peer connection state: ${state}`);
+                    updateCallStatus(state);
+                    
+                    if (state === 'connected') {
+                        showNotification('🔗 Peer connection established', 'success');
+                    } else if (state === 'failed') {
+                        showNotification('❌ Peer connection failed', 'error');
+                        logMessage('Peer connection failed - check TURN server configuration');
+                    }
                 };
                 
                 // Handle ICE connection state changes
                 peerConnection.oniceconnectionstatechange = () => {
-                    logMessage('ICE connection state: ' + peerConnection.iceConnectionState);
-                    if (peerConnection.iceConnectionState === 'connected') {
+                    const iceState = peerConnection.iceConnectionState;
+                    logMessage(`ICE connection state: ${iceState}`);
+                    
+                    if (iceState === 'connected' || iceState === 'completed') {
                         showNotification('📞 Call connected successfully', 'success');
                         isCallActive = true;
-                    } else if (peerConnection.iceConnectionState === 'disconnected') {
+                    } else if (iceState === 'disconnected') {
                         showNotification('📞 Call disconnected', 'info');
-                        endCurrentCall();
+                    } else if (iceState === 'failed') {
+                        showNotification('❌ ICE connection failed - check network/TURN config', 'error');
+                        logMessage('ICE connection failed - possible NAT/firewall issues');
                     }
                 };
                 
-                logMessage('Peer connection created');
+                // Handle ICE gathering state
+                peerConnection.onicegatheringstatechange = () => {
+                    logMessage(`ICE gathering state: ${peerConnection.iceGatheringState}`);
+                };
+                
+                // Handle signaling state changes
+                peerConnection.onsignalingstatechange = () => {
+                    logMessage(`Signaling state: ${peerConnection.signalingState}`);
+                };
+                
+                logMessage('Peer connection created with enhanced debugging');
                 return peerConnection;
             } catch (error) {
                 logMessage('Failed to create peer connection: ' + error.message);
@@ -1690,18 +1748,22 @@
                 peerConnection: peerConnection ? {
                     connectionState: peerConnection.connectionState,
                     iceConnectionState: peerConnection.iceConnectionState,
+                    signalingState: peerConnection.signalingState,
+                    iceGatheringState: peerConnection.iceGatheringState,
                     senders: peerConnection.getSenders().map(sender => ({
                         track: sender.track ? {
                             kind: sender.track.kind,
                             enabled: sender.track.enabled,
-                            readyState: sender.track.readyState
+                            readyState: sender.track.readyState,
+                            label: sender.track.label
                         } : null
                     })),
                     receivers: peerConnection.getReceivers().map(receiver => ({
                         track: receiver.track ? {
                             kind: receiver.track.kind,
                             enabled: receiver.track.enabled,
-                            readyState: receiver.track.readyState
+                            readyState: receiver.track.readyState,
+                            label: receiver.track.label
                         } : null
                     }))
                 } : null
@@ -1710,7 +1772,146 @@
             logMessage('=== AUDIO STREAMS DEBUG ===');
             logMessage(JSON.stringify(debugInfo, null, 2));
             console.log('Audio Streams Debug:', debugInfo);
+            
+            // Analysis and suggestions
+            let issues = [];
+            let suggestions = [];
+            
+            if (!localStream) {
+                issues.push('No local stream');
+                suggestions.push('Click "Test Microphone" to initialize audio');
+            }
+            
+            if (!remoteStream) {
+                issues.push('No remote stream');
+                suggestions.push('Remote peer may not have audio or connection failed');
+            }
+            
+            if (peerConnection) {
+                if (peerConnection.iceConnectionState !== 'connected' && peerConnection.iceConnectionState !== 'completed') {
+                    issues.push(`ICE connection not established (${peerConnection.iceConnectionState})`);
+                    suggestions.push('Check TURN server configuration or network connectivity');
+                }
+                
+                if (peerConnection.getSenders().length === 0) {
+                    issues.push('No audio senders found');
+                    suggestions.push('Local audio track not added to peer connection');
+                }
+                
+                if (peerConnection.getReceivers().length === 0) {
+                    issues.push('No audio receivers found');
+                    suggestions.push('Remote peer not sending audio or connection not established');
+                }
+            }
+            
+            if (remoteAudio.paused) {
+                issues.push('Remote audio element is paused');
+                suggestions.push('Click the play button on the audio player');
+            }
+            
+            if (issues.length > 0) {
+                logMessage('=== ISSUES FOUND ===');
+                issues.forEach(issue => logMessage(`❌ ${issue}`));
+                logMessage('=== SUGGESTIONS ===');
+                suggestions.forEach(suggestion => logMessage(`💡 ${suggestion}`));
+            } else {
+                logMessage('✅ No obvious issues found with audio streams');
+            }
+            
             showNotification('🐛 Audio streams logged to console', 'info');
+        }
+
+        // Peer Connection Diagnostic Function
+        async function checkPeerConnection() {
+            if (!peerConnection) {
+                showNotification('❌ No peer connection exists', 'error');
+                logMessage('No peer connection to check');
+                return;
+            }
+            
+            logMessage('=== PEER CONNECTION DIAGNOSTIC ===');
+            
+            const states = {
+                connection: peerConnection.connectionState,
+                ice: peerConnection.iceConnectionState,
+                signaling: peerConnection.signalingState,
+                gathering: peerConnection.iceGatheringState
+            };
+            
+            logMessage(`Connection State: ${states.connection}`);
+            logMessage(`ICE State: ${states.ice}`);
+            logMessage(`Signaling State: ${states.signaling}`);
+            logMessage(`ICE Gathering: ${states.gathering}`);
+            
+            // Check senders (outgoing audio)
+            const senders = peerConnection.getSenders();
+            logMessage(`Senders: ${senders.length}`);
+            senders.forEach((sender, index) => {
+                if (sender.track) {
+                    logMessage(`  Sender ${index}: ${sender.track.kind} - ${sender.track.enabled ? 'enabled' : 'disabled'} - ${sender.track.readyState}`);
+                } else {
+                    logMessage(`  Sender ${index}: No track`);
+                }
+            });
+            
+            // Check receivers (incoming audio)
+            const receivers = peerConnection.getReceivers();
+            logMessage(`Receivers: ${receivers.length}`);
+            receivers.forEach((receiver, index) => {
+                if (receiver.track) {
+                    logMessage(`  Receiver ${index}: ${receiver.track.kind} - ${receiver.track.enabled ? 'enabled' : 'disabled'} - ${receiver.track.readyState}`);
+                } else {
+                    logMessage(`  Receiver ${index}: No track`);
+                }
+            });
+            
+            // Check local description
+            if (peerConnection.localDescription) {
+                logMessage(`Local Description: ${peerConnection.localDescription.type}`);
+                const hasAudio = peerConnection.localDescription.sdp.includes('m=audio');
+                logMessage(`Local SDP has audio: ${hasAudio}`);
+            } else {
+                logMessage('No local description set');
+            }
+            
+            // Check remote description
+            if (peerConnection.remoteDescription) {
+                logMessage(`Remote Description: ${peerConnection.remoteDescription.type}`);
+                const hasAudio = peerConnection.remoteDescription.sdp.includes('m=audio');
+                logMessage(`Remote SDP has audio: ${hasAudio}`);
+            } else {
+                logMessage('No remote description set');
+            }
+            
+            // Connection quality check
+            try {
+                const stats = await peerConnection.getStats();
+                let inboundAudio = 0;
+                let outboundAudio = 0;
+                
+                stats.forEach(report => {
+                    if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+                        inboundAudio++;
+                        logMessage(`Inbound audio: ${report.bytesReceived || 0} bytes received`);
+                    }
+                    if (report.type === 'outbound-rtp' && report.kind === 'audio') {
+                        outboundAudio++;
+                        logMessage(`Outbound audio: ${report.bytesSent || 0} bytes sent`);
+                    }
+                });
+                
+                if (inboundAudio === 0) {
+                    logMessage('⚠️ No inbound audio streams detected');
+                }
+                if (outboundAudio === 0) {
+                    logMessage('⚠️ No outbound audio streams detected');
+                }
+                
+            } catch (error) {
+                logMessage(`Failed to get peer connection stats: ${error.message}`);
+            }
+            
+            showNotification('🔍 Peer connection diagnostic completed', 'info');
         }
 
         function updateAudioStatus(elementId, status) {
