@@ -469,7 +469,15 @@
                     </div>
                     <div class="form-row">
                         <div>
+                            <button onclick="debugIceCandidates()" class="success">🧊 Debug ICE Candidates</button>
+                            <button onclick="testNetworkConnectivity()" class="success">🌐 Test Network</button>
+                            <button onclick="forceIceRestart()" class="danger">🔄 Force ICE Restart</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
                             <button onclick="fixAudioIssues()" class="danger">🔧 Fix Audio Issues</button>
+                            <button onclick="fixNetworkConnectivity()" class="danger">🌐 Fix Network Connectivity</button>
                             <label style="color: #666; font-size: 12px;">Click if you can't hear anything during calls</label>
                         </div>
                     </div>
@@ -501,25 +509,37 @@
                     <div class="form-row">
                         <div>
                             <label for="turnServer">TURN Server URL:</label>
-                            <input type="text" id="turnServer" placeholder="turn:your-turn-server.com:3478" value="turn:your-turn-server.com:3478">
+                            <input type="text" id="turnServer" placeholder="turn:your-turn-server.com:3478" value="">
                         </div>
                         <div>
                             <label for="turnUsername">Username:</label>
-                            <input type="text" id="turnUsername" placeholder="your-username" value="your-username">
+                            <input type="text" id="turnUsername" placeholder="your-username" value="">
                         </div>
                     </div>
                     <div class="form-row">
                         <div>
                             <label for="turnPassword">Password:</label>
-                            <input type="password" id="turnPassword" placeholder="your-password" value="your-password">
+                            <input type="password" id="turnPassword" placeholder="your-password" value="">
                         </div>
                         <div>
                             <label for="stunServer">STUN Server URL:</label>
                             <input type="text" id="stunServer" placeholder="stun:stun.l.google.com:19302" value="stun:stun.l.google.com:19302">
                         </div>
                     </div>
-                    <button onclick="updateTurnConfig()" class="success">🔄 Update TURN Config</button>
-                    <button onclick="testTurnConnection()" class="success">🧪 Test TURN Connection</button>
+                    <div class="form-row">
+                        <div>
+                            <button onclick="updateTurnConfig()" class="success">🔄 Update TURN Config</button>
+                            <button onclick="testTurnConnection()" class="success">🧪 Test TURN Connection</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <button onclick="useGoogleStun()" class="success">Use Google STUN</button>
+                            <button onclick="useTwilioTurn()" class="success">Use Twilio TURN</button>
+                            <button onclick="useFreeTurn()" class="success">Use Free TURN</button>
+                            <label style="color: #666; font-size: 12px;">Quick setup for testing</label>
+                        </div>
+                    </div>
                 </div>
                 
                 <!-- Call Controls -->
@@ -2385,6 +2405,254 @@
                 setTimeout(() => {
                     progressElement.classList.add('hidden');
                 }, 2000);
+            }
+        }
+
+        // Enhanced ICE candidate debugging
+        async function debugIceCandidates() {
+            if (!peerConnection) {
+                showNotification('❌ No peer connection exists', 'error');
+                return;
+            }
+            
+            logMessage('=== ICE CANDIDATES DIAGNOSTIC ===');
+            
+            try {
+                const stats = await peerConnection.getStats();
+                let localCandidates = [];
+                let remoteCandidates = [];
+                let candidatePairs = [];
+                
+                stats.forEach(report => {
+                    if (report.type === 'local-candidate') {
+                        localCandidates.push({
+                            id: report.id,
+                            type: report.candidateType,
+                            protocol: report.protocol,
+                            address: report.address,
+                            port: report.port,
+                            foundation: report.foundation
+                        });
+                    } else if (report.type === 'remote-candidate') {
+                        remoteCandidates.push({
+                            id: report.id,
+                            type: report.candidateType,
+                            protocol: report.protocol,
+                            address: report.address,
+                            port: report.port,
+                            foundation: report.foundation
+                        });
+                    } else if (report.type === 'candidate-pair') {
+                        candidatePairs.push({
+                            id: report.id,
+                            state: report.state,
+                            nominated: report.nominated,
+                            writable: report.writable,
+                            readable: report.readable,
+                            bytesSent: report.bytesSent || 0,
+                            bytesReceived: report.bytesReceived || 0,
+                            localCandidateId: report.localCandidateId,
+                            remoteCandidateId: report.remoteCandidateId
+                        });
+                    }
+                });
+                
+                logMessage(`Local candidates: ${localCandidates.length}`);
+                localCandidates.forEach((candidate, index) => {
+                    logMessage(`  Local ${index}: ${candidate.type} ${candidate.protocol} ${candidate.address}:${candidate.port}`);
+                });
+                
+                logMessage(`Remote candidates: ${remoteCandidates.length}`);
+                remoteCandidates.forEach((candidate, index) => {
+                    logMessage(`  Remote ${index}: ${candidate.type} ${candidate.protocol} ${candidate.address}:${candidate.port}`);
+                });
+                
+                logMessage(`Candidate pairs: ${candidatePairs.length}`);
+                candidatePairs.forEach((pair, index) => {
+                    logMessage(`  Pair ${index}: ${pair.state} - ${pair.nominated ? 'NOMINATED' : 'not nominated'} - sent: ${pair.bytesSent}, received: ${pair.bytesReceived}`);
+                });
+                
+                // Analysis
+                const hasRelay = localCandidates.some(c => c.type === 'relay');
+                const hasHost = localCandidates.some(c => c.type === 'host');
+                const hasSrflx = localCandidates.some(c => c.type === 'srflx');
+                const hasSuccessfulPair = candidatePairs.some(p => p.state === 'succeeded');
+                
+                logMessage('=== ICE ANALYSIS ===');
+                logMessage(`Has host candidates: ${hasHost}`);
+                logMessage(`Has server reflexive candidates: ${hasSrflx}`);
+                logMessage(`Has relay candidates: ${hasRelay}`);
+                logMessage(`Has successful candidate pair: ${hasSuccessfulPair}`);
+                
+                if (!hasRelay && remoteCandidates.length > 0) {
+                    logMessage('⚠️ No TURN relay candidates found - may fail with NAT');
+                    showNotification('⚠️ Configure TURN server for better connectivity', 'warning');
+                }
+                
+                if (!hasSuccessfulPair && candidatePairs.length > 0) {
+                    logMessage('❌ No successful candidate pairs - connection will fail');
+                    showNotification('❌ ICE connection failed - check network/firewall', 'error');
+                }
+                
+            } catch (error) {
+                logMessage(`Failed to get ICE candidates: ${error.message}`);
+            }
+            
+            showNotification('🧊 ICE candidates diagnostic completed', 'info');
+        }
+        
+        // Network connectivity test
+        async function testNetworkConnectivity() {
+            logMessage('=== NETWORK CONNECTIVITY TEST ===');
+            
+            // Test STUN server
+            const stunServer = document.getElementById('stunServer').value;
+            if (stunServer) {
+                try {
+                    const tempPc = new RTCPeerConnection({
+                        iceServers: [{ urls: stunServer }]
+                    });
+                    
+                    let stunWorking = false;
+                    tempPc.onicecandidate = (event) => {
+                        if (event.candidate && event.candidate.type === 'srflx') {
+                            stunWorking = true;
+                            logMessage(`✅ STUN server working: ${event.candidate.address}:${event.candidate.port}`);
+                        }
+                    };
+                    
+                    // Create a dummy offer to trigger ICE gathering
+                    const offer = await tempPc.createOffer({
+                        offerToReceiveAudio: true
+                    });
+                    await tempPc.setLocalDescription(offer);
+                    
+                    // Wait for ICE gathering
+                    setTimeout(() => {
+                        if (!stunWorking) {
+                            logMessage('❌ STUN server not responding or blocked');
+                            showNotification('❌ STUN server not working', 'error');
+                        }
+                        tempPc.close();
+                    }, 5000);
+                    
+                } catch (error) {
+                    logMessage(`STUN test failed: ${error.message}`);
+                }
+            }
+            
+            // Test basic network connectivity
+            try {
+                const response = await fetch('/api/v1/webrtc/active-calls');
+                if (response.ok) {
+                    logMessage('✅ Server connectivity working');
+                } else {
+                    logMessage('⚠️ Server connectivity issues');
+                }
+            } catch (error) {
+                logMessage(`❌ Server connectivity failed: ${error.message}`);
+            }
+            
+            showNotification('🌐 Network connectivity test completed', 'info');
+        }
+        
+        // Force ICE restart
+        async function forceIceRestart() {
+            if (!peerConnection) {
+                showNotification('❌ No peer connection exists', 'error');
+                return;
+            }
+            
+            logMessage('=== FORCING ICE RESTART ===');
+            
+            try {
+                // Create new offer with ICE restart
+                const offer = await peerConnection.createOffer({ iceRestart: true });
+                await peerConnection.setLocalDescription(offer);
+                
+                logMessage('ICE restart initiated - sending new offer');
+                
+                // Send the new offer via signaling
+                if (currentCallSession) {
+                    await sendSignalingMessage('OFFER', offer);
+                    showNotification('🔄 ICE restart initiated', 'info');
+                } else {
+                    logMessage('❌ No active call session for ICE restart');
+                }
+                
+            } catch (error) {
+                logMessage(`ICE restart failed: ${error.message}`);
+                showNotification('❌ ICE restart failed', 'error');
+            }
+        }
+
+        // Quick TURN server setup functions
+        function useGoogleStun() {
+            document.getElementById('stunServer').value = 'stun:stun.l.google.com:19302';
+            document.getElementById('turnServer').value = '';
+            document.getElementById('turnUsername').value = '';
+            document.getElementById('turnPassword').value = '';
+            updateTurnConfig();
+            logMessage('✅ Google STUN server configured');
+            showNotification('✅ Google STUN server configured', 'success');
+        }
+        
+        function useTwilioTurn() {
+            // Note: Users need to get their own Twilio credentials
+            alert('To use Twilio TURN servers:\n1. Sign up at https://www.twilio.com/\n2. Get your Account SID and Auth Token\n3. Create a TURN server credential\n4. Enter the credentials below');
+            logMessage('ℹ️ Twilio TURN setup requires user credentials');
+        }
+        
+        function useFreeTurn() {
+            // Using a free TURN server for testing (Note: These are not reliable for production)
+            document.getElementById('stunServer').value = 'stun:stun.l.google.com:19302';
+            document.getElementById('turnServer').value = 'turn:openrelay.metered.ca:80';
+            document.getElementById('turnUsername').value = 'openrelayproject';
+            document.getElementById('turnPassword').value = 'openrelayproject';
+            updateTurnConfig();
+            logMessage('✅ Free TURN server configured (testing only)');
+            showNotification('✅ Free TURN server configured - for testing only!', 'success');
+        }
+
+        // Comprehensive network connectivity fix
+        async function fixNetworkConnectivity() {
+            logMessage('=== FIXING NETWORK CONNECTIVITY ===');
+            showNotification('🔧 Attempting to fix network connectivity...', 'info');
+            
+            try {
+                // Step 1: Configure free TURN server
+                logMessage('Step 1: Configuring free TURN server...');
+                useFreeTurn();
+                
+                // Step 2: Test network connectivity
+                logMessage('Step 2: Testing network connectivity...');
+                await testNetworkConnectivity();
+                
+                // Step 3: If there's an active call, try ICE restart
+                if (peerConnection && currentCallSession) {
+                    logMessage('Step 3: Attempting ICE restart...');
+                    await forceIceRestart();
+                }
+                
+                // Step 4: Wait and check connection
+                setTimeout(async () => {
+                    if (peerConnection) {
+                        logMessage('Step 4: Checking connection after fixes...');
+                        await checkPeerConnection();
+                        
+                        if (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed') {
+                            logMessage('✅ Network connectivity fixed!');
+                            showNotification('✅ Network connectivity fixed!', 'success');
+                        } else {
+                            logMessage('⚠️ Network connectivity still has issues');
+                            showNotification('⚠️ Network connectivity still has issues. Check firewall/NAT settings.', 'warning');
+                        }
+                    }
+                }, 5000);
+                
+            } catch (error) {
+                logMessage(`Network fix failed: ${error.message}`);
+                showNotification('❌ Network fix failed', 'error');
             }
         }
     </script>
