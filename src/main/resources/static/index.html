@@ -534,6 +534,13 @@
                     </div>
                     <div class="form-row">
                         <div>
+                            <button onclick="useCustomCoturn()" class="success">🐳 Use Your Coturn Server</button>
+                            <button onclick="testCoturnServer()" class="success">🧪 Test Coturn Server</button>
+                            <label style="color: #666; font-size: 12px;">Your Docker Coturn: 192.168.24.103</label>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
                             <button onclick="useGoogleStun()" class="success">Use Google STUN</button>
                             <button onclick="useTwilioTurn()" class="success">Use Twilio TURN</button>
                             <button onclick="useFreeTurn()" class="success">Use Free TURN</button>
@@ -2653,6 +2660,89 @@
             } catch (error) {
                 logMessage(`Network fix failed: ${error.message}`);
                 showNotification('❌ Network fix failed', 'error');
+            }
+        }
+
+        // Configure user's custom Coturn TURN server
+        function useCustomCoturn() {
+            document.getElementById('stunServer').value = 'stun:192.168.24.103:3478';
+            document.getElementById('turnServer').value = 'turn:192.168.24.103:3478';
+            document.getElementById('turnUsername').value = 'admin';
+            document.getElementById('turnPassword').value = 'admin';
+            updateTurnConfig();
+            logMessage('✅ Custom Coturn server configured');
+            showNotification('✅ Custom Coturn TURN server configured!', 'success');
+        }
+        
+        // Test the custom Coturn server
+        async function testCoturnServer() {
+            logMessage('=== TESTING COTURN SERVER ===');
+            showNotification('🧪 Testing your Coturn server...', 'info');
+            
+            try {
+                const config = {
+                    iceServers: [
+                        { urls: 'stun:192.168.24.103:3478' },
+                        {
+                            urls: 'turn:192.168.24.103:3478',
+                            username: 'admin',
+                            credential: 'admin'
+                        }
+                    ]
+                };
+                
+                const testPc = new RTCPeerConnection(config);
+                let hasStun = false;
+                let hasTurn = false;
+                let candidateCount = 0;
+                
+                testPc.onicecandidate = (event) => {
+                    if (event.candidate) {
+                        candidateCount++;
+                        const candidate = event.candidate;
+                        logMessage(`Candidate ${candidateCount}: ${candidate.type} ${candidate.protocol} ${candidate.address || 'N/A'}:${candidate.port || 'N/A'}`);
+                        
+                        if (candidate.type === 'srflx' && candidate.address?.includes('192.168.24.103')) {
+                            hasStun = true;
+                            logMessage('✅ STUN server working - got server reflexive candidate');
+                        }
+                        
+                        if (candidate.type === 'relay' && candidate.address?.includes('192.168.24.103')) {
+                            hasTurn = true;
+                            logMessage('✅ TURN server working - got relay candidate');
+                        }
+                    } else {
+                        logMessage('ICE gathering completed');
+                        
+                        setTimeout(() => {
+                            logMessage('=== COTURN TEST RESULTS ===');
+                            logMessage(`Total candidates: ${candidateCount}`);
+                            logMessage(`STUN working: ${hasStun}`);
+                            logMessage(`TURN working: ${hasTurn}`);
+                            
+                            if (hasStun && hasTurn) {
+                                logMessage('✅ Coturn server is working perfectly!');
+                                showNotification('✅ Your Coturn server is working perfectly!', 'success');
+                            } else if (hasStun) {
+                                logMessage('⚠️ STUN working but no TURN relay candidates');
+                                showNotification('⚠️ STUN works but TURN relay may have issues', 'warning');
+                            } else {
+                                logMessage('❌ Coturn server not responding');
+                                showNotification('❌ Coturn server not responding - check Docker container', 'error');
+                            }
+                            
+                            testPc.close();
+                        }, 3000);
+                    }
+                };
+                
+                // Create offer to trigger ICE gathering
+                const offer = await testPc.createOffer({ offerToReceiveAudio: true });
+                await testPc.setLocalDescription(offer);
+                
+            } catch (error) {
+                logMessage(`Coturn test failed: ${error.message}`);
+                showNotification('❌ Coturn test failed', 'error');
             }
         }
     </script>
