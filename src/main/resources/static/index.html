@@ -470,7 +470,14 @@
                     <div class="form-row">
                         <div>
                             <button onclick="debugIceCandidates()" class="success">🧊 Debug ICE Candidates</button>
+                            <button onclick="diagnoseSignalingFlow()" class="success">🔄 Debug Signaling Flow</button>
+                            <button onclick="forceRefreshSignaling()" class="danger">📨 Refresh Signaling</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
                             <button onclick="testNetworkConnectivity()" class="success">🌐 Test Network</button>
+                            <button onclick="restartWebRTCConnection()" class="danger">🔄 Restart WebRTC</button>
                             <button onclick="forceIceRestart()" class="danger">🔄 Force ICE Restart</button>
                         </div>
                     </div>
@@ -2813,6 +2820,170 @@
             } catch (error) {
                 logMessage(`Coturn test failed: ${error.message}`);
                 showNotification('❌ Coturn test failed: ' + error.message, 'error');
+            }
+        }
+
+        // Diagnose ICE candidate signaling flow
+        function diagnoseSignalingFlow() {
+            logMessage('=== SIGNALING FLOW DIAGNOSTIC ===');
+            
+            if (!currentCallSession) {
+                logMessage('❌ No active call session');
+                showNotification('❌ No active call session - start a call first', 'error');
+                return;
+            }
+            
+            if (!peerConnection) {
+                logMessage('❌ No peer connection');
+                showNotification('❌ No peer connection - start a call first', 'error');
+                return;
+            }
+            
+            logMessage(`Call Session ID: ${currentCallSession}`);
+            logMessage(`Peer Connection State: ${peerConnection.connectionState}`);
+            logMessage(`ICE Connection State: ${peerConnection.iceConnectionState}`);
+            logMessage(`Signaling State: ${peerConnection.signalingState}`);
+            
+            // Check if we have local description
+            if (peerConnection.localDescription) {
+                logMessage(`✅ Local Description: ${peerConnection.localDescription.type}`);
+            } else {
+                logMessage('❌ No local description set');
+            }
+            
+            // Check if we have remote description  
+            if (peerConnection.remoteDescription) {
+                logMessage(`✅ Remote Description: ${peerConnection.remoteDescription.type}`);
+            } else {
+                logMessage('❌ No remote description set - remote peer not responding to offer');
+                showNotification('⚠️ Remote peer may not have received/answered the call', 'warning');
+            }
+            
+            // Check pending ICE candidates
+            if (pendingIceCandidates && pendingIceCandidates.length > 0) {
+                logMessage(`⚠️ ${pendingIceCandidates.length} ICE candidates pending (waiting for remote description)`);
+            } else {
+                logMessage('ℹ️ No pending ICE candidates');
+            }
+            
+            // Check call state
+            if (callState) {
+                logMessage(`Call State - Role: ${callState.role || 'undefined'}`);
+                logMessage(`Call State - Remote User ID: ${callState.remoteUserId || 'undefined'}`);
+            } else {
+                logMessage('❌ No call state information');
+            }
+            
+            showNotification('📊 Signaling flow diagnostic completed', 'info');
+        }
+        
+        // Force refresh signaling messages
+        async function forceRefreshSignaling() {
+            if (!currentCallSession) {
+                showNotification('❌ No active call session', 'error');
+                return;
+            }
+            
+            logMessage('=== FORCE REFRESHING SIGNALING MESSAGES ===');
+            
+            try {
+                // Get unprocessed messages
+                const response = await fetch(`/api/v1/webrtc/signaling/unprocessed?callSessionId=${currentCallSession}`, {
+                    headers: {
+                        'X-User-ID': getCurrentUserId(),
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const messages = await response.json();
+                    logMessage(`Found ${messages.length} unprocessed signaling messages`);
+                    
+                    if (messages.length > 0) {
+                        // Process each message
+                        for (const message of messages) {
+                            logMessage(`Processing message: ${message.signalingType} from ${message.senderId}`);
+                            await handleWebRTCMessage(message);
+                        }
+                        
+                        // Mark as processed
+                        await fetch(`/api/v1/webrtc/signaling/mark-processed`, {
+                            method: 'POST',
+                            headers: {
+                                'X-User-ID': getCurrentUserId(),
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                callSessionId: currentCallSession
+                            })
+                        });
+                        
+                        showNotification(`✅ Processed ${messages.length} signaling messages`, 'success');
+                    } else {
+                        logMessage('No unprocessed messages found');
+                        showNotification('ℹ️ No unprocessed messages found', 'info');
+                    }
+                } else {
+                    logMessage('Failed to get unprocessed messages');
+                    showNotification('❌ Failed to get unprocessed messages', 'error');
+                }
+                
+            } catch (error) {
+                logMessage(`Error refreshing signaling: ${error.message}`);
+                showNotification('❌ Error refreshing signaling', 'error');
+            }
+        }
+        
+        // Restart WebRTC connection with fresh signaling
+        async function restartWebRTCConnection() {
+            if (!currentCallSession) {
+                showNotification('❌ No active call session', 'error');
+                return;
+            }
+            
+            logMessage('=== RESTARTING WEBRTC CONNECTION ===');
+            
+            try {
+                // Close existing peer connection
+                if (peerConnection) {
+                    peerConnection.close();
+                    logMessage('Closed existing peer connection');
+                }
+                
+                // Clear pending ICE candidates
+                pendingIceCandidates = [];
+                
+                // Recreate peer connection
+                await createPeerConnection();
+                logMessage('Created new peer connection');
+                
+                // If we're the caller, create a new offer
+                if (callState && callState.role === 'caller') {
+                    logMessage('Creating new offer as caller...');
+                    const offer = await peerConnection.createOffer({
+                        offerToReceiveAudio: true,
+                        offerToReceiveVideo: false
+                    });
+                    
+                    await peerConnection.setLocalDescription(offer);
+                    logMessage('Set new local description (offer)');
+                    
+                    // Send new offer
+                    await sendSignalingMessage('OFFER', offer);
+                    logMessage('Sent new offer via signaling');
+                    
+                    showNotification('🔄 Sent new call offer', 'info');
+                } else {
+                    logMessage('Waiting for new offer from caller...');
+                    showNotification('🔄 Waiting for new offer from caller', 'info');
+                }
+                
+                // Refresh signaling messages
+                setTimeout(() => forceRefreshSignaling(), 2000);
+                
+            } catch (error) {
+                logMessage(`Error restarting WebRTC: ${error.message}`);
+                showNotification('❌ Error restarting WebRTC connection', 'error');
             }
         }
     </script>
