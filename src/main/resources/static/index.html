@@ -677,7 +677,27 @@
             </div>
 
             <!-- Advanced Testing -->
-            <div class="section">
+                            <!-- Local Testing Section -->
+                <div class="section">
+                    <h2>🧪 Local Testing (Same IP)</h2>
+                    <div class="grid">
+                        <div>
+                            <h3>Quick Setup</h3>
+                            <button onclick="setupLocalTesting()" class="success">🚀 Setup Local Testing</button>
+                            <button onclick="setupAsCallee()" class="success">📞 Setup as Callee</button>
+                            <button onclick="openTestingTab()" class="success">🆕 Open Testing Tab</button>
+                            <label style="color: #666; font-size: 12px;">For testing on same machine/IP</label>
+                        </div>
+                        <div>
+                            <h3>Local Connectivity</h3>
+                            <button onclick="testLocalConnectivity()" class="success">🏠 Test Local Network</button>
+                            <button onclick="diagnoseSignalingFlow()" class="success">🔄 Debug Signaling</button>
+                            <button onclick="forceRefreshSignaling()" class="danger">📨 Refresh Messages</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
                 <h2>🧪 Advanced Testing</h2>
                 <div class="grid">
                     <div>
@@ -2984,6 +3004,116 @@
             } catch (error) {
                 logMessage(`Error restarting WebRTC: ${error.message}`);
                 showNotification('❌ Error restarting WebRTC connection', 'error');
+            }
+        }
+
+        // Local testing setup - for testing on same IP/machine
+        function setupLocalTesting() {
+            logMessage('=== SETTING UP LOCAL TESTING ===');
+            
+            // Generate two different user IDs for testing
+            const user1 = 'test-user-caller-' + Math.random().toString(36).substr(2, 9);
+            const user2 = 'test-user-callee-' + Math.random().toString(36).substr(2, 9);
+            
+            logMessage(`Generated test users:`);
+            logMessage(`  Caller (User 1): ${user1}`);
+            logMessage(`  Callee (User 2): ${user2}`);
+            
+            // Set current user as caller
+            document.getElementById('currentUserId').value = user1;
+            document.getElementById('calleeId').value = user2;
+            
+            // Create instructions for user
+            const instructions = `
+🧪 LOCAL TESTING SETUP COMPLETE!
+
+STEP 1: Current tab is set as CALLER
+  • User ID: ${user1}
+  • Will call: ${user2}
+
+STEP 2: Open a new browser tab/window
+  • Go to: http://localhost:8080
+  • Click "Setup Local Testing" again OR manually set:
+  • User ID: ${user2}
+  • Leave "Callee ID" empty (you'll receive the call)
+
+STEP 3: Test the call
+  • Tab 1 (Caller): Click "Start Call"
+  • Tab 2 (Callee): Accept the incoming call
+  • Both should hear audio!
+
+TIPS:
+  • Use different browsers (Chrome + Firefox) for best results
+  • Use incognito/private mode to avoid session conflicts
+  • Make sure both tabs have microphone permission
+            `;
+            
+            // Show instructions
+            alert(instructions);
+            logMessage(instructions);
+            showNotification('🧪 Local testing setup complete! Check the popup for instructions.', 'success');
+        }
+        
+        // Auto-setup for second user (callee)
+        function setupAsCallee() {
+            logMessage('=== SETTING UP AS CALLEE ===');
+            
+            const calleeId = 'test-user-callee-' + Math.random().toString(36).substr(2, 9);
+            document.getElementById('currentUserId').value = calleeId;
+            document.getElementById('calleeId').value = ''; // Clear callee field for incoming calls
+            
+            logMessage(`Set up as callee: ${calleeId}`);
+            showNotification(`✅ Ready to receive calls as: ${calleeId}`, 'success');
+            
+            alert(`This tab is now set up as CALLEE\nUser ID: ${calleeId}\n\nYou can receive incoming calls in this tab.`);
+        }
+        
+        // Quick two-tab testing setup
+        function openTestingTab() {
+            const newTab = window.open(window.location.href, '_blank');
+            
+            setTimeout(() => {
+                showNotification('🆕 New tab opened! Set it up as callee using "Setup as Callee" button', 'info');
+            }, 1000);
+            
+            logMessage('Opened new tab for testing. Set it up as callee.');
+        }
+        
+        // Test local network connectivity
+        async function testLocalConnectivity() {
+            logMessage('=== TESTING LOCAL CONNECTIVITY ===');
+            
+            try {
+                // Test if we can reach the server
+                const response = await fetch('/api/v1/webrtc/active-calls', {
+                    headers: {
+                        'X-User-ID': getCurrentUserId() || 'test-user'
+                    }
+                });
+                
+                if (response.ok) {
+                    logMessage('✅ Local server connectivity working');
+                } else {
+                    logMessage('⚠️ Server connectivity issues');
+                }
+                
+                // Test WebSocket connection
+                if (stompClient && stompClient.connected) {
+                    logMessage('✅ WebSocket connection active');
+                } else {
+                    logMessage('❌ WebSocket not connected');
+                    showNotification('⚠️ WebSocket not connected - try refreshing the page', 'warning');
+                }
+                
+                // Test TURN server for local network
+                logMessage('Testing TURN server for local network...');
+                await testCoturnServerFixed();
+                
+                showNotification('🧪 Local connectivity test completed', 'info');
+                
+            } catch (error) {
+                logMessage(`Local connectivity test failed: ${error.message}`);
+                showNotification('❌ Local connectivity test failed', 'error');
             }
         }
     </script>
