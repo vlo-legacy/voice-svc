@@ -63,6 +63,8 @@ services:
 kafka:
   topic:
     action-log: True-Action-Log
+    voice-call-notifications: voice-call-notifications
+    voice-call-signaling: voice-call-signaling
 
 app:
   encryption:

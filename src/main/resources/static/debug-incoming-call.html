@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debug Incoming Call</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        body {
+            font-family: monospace;
+            margin: 20px;
+            background: #f0f0f0;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .log {
+            background: #000;
+            color: #0f0;
+            padding: 15px;
+            border-radius: 5px;
+            height: 300px;
+            overflow-y: auto;
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .button:hover {
+            background: #0056b3;
+        }
+        .button.danger {
+            background: #dc3545;
+        }
+        .button.success {
+            background: #28a745;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .notification-panel {
+            background: #e7f3ff;
+            border: 1px solid #b3d9ff;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Debug Incoming Call WebSocket</h1>
+        
+        <div class="grid">
+            <!-- Connection Setup -->
+            <div class="section">
+                <h2>Connection Setup</h2>
+                <div class="input-group">
+                    <label>Base URL:</label>
+                    <input type="text" id="baseUrl" value="http://localhost:8099">
+                </div>
+                <div class="input-group">
+                    <label>User ID (Callee):</label>
+                    <input type="text" id="userId" placeholder="Enter your UUID">
+                </div>
+                <button class="button" onclick="connectWebSocket()">Connect WebSocket</button>
+                <button class="button danger" onclick="disconnectWebSocket()">Disconnect</button>
+                <div id="connectionStatus" class="status disconnected">Disconnected</div>
+            </div>
+
+            <!-- Call Simulation -->
+            <div class="section">
+                <h2>Simulate Incoming Call</h2>
+                <div class="input-group">
+                    <label>Caller ID:</label>
+                    <input type="text" id="callerId" value="alice-uuid">
+                </div>
+                <div class="input-group">
+                    <label>Call Type:</label>
+                    <select id="callType">
+                        <option value="VOICE">Voice</option>
+                        <option value="VIDEO">Video</option>
+                    </select>
+                </div>
+                <button class="button success" onclick="simulateIncomingCall()">Simulate Incoming Call</button>
+                <button class="button" onclick="testWebSocketConnection()">Test Connection</button>
+                <button class="button" onclick="checkSubscriptions()">Check Subscriptions</button>
+            </div>
+        </div>
+
+        <!-- Real Call Testing -->
+        <div class="section">
+            <h2>Real Call Testing</h2>
+            <div class="input-group">
+                <label>Target Callee ID (to call):</label>
+                <input type="text" id="targetCalleeId" placeholder="UUID of person to call">
+            </div>
+            <button class="button" onclick="initiateRealCall()">Initiate Real Call</button>
+            <button class="button" onclick="checkForCalls()">Check for Incoming Calls</button>
+            <div id="callStatus" class="notification-panel" style="display: none;">
+                No call status
+            </div>
+        </div>
+
+        <!-- Notification Display -->
+        <div class="section">
+            <h2>Latest Notification</h2>
+            <div id="latestNotification" class="notification-panel">
+                No notifications received yet
+            </div>
+            <button class="button" onclick="clearNotifications()">Clear</button>
+        </div>
+
+        <!-- Debug Log -->
+        <div class="section">
+            <h2>Debug Log</h2>
+            <div id="debugLog" class="log">Debug log initialized...\n</div>
+            <button class="button" onclick="clearLog()">Clear Log</button>
+            <button class="button" onclick="exportLog()">Export Log</button>
+        </div>
+    </div>
+
+    <script>
+        let stompClient = null;
+        let subscriptions = [];
+        let notificationCount = 0;
+
+        function log(message) {
+            const timestamp = new Date().toISOString();
+            const logElement = document.getElementById('debugLog');
+            logElement.textContent += `[${timestamp}] ${message}\n`;
+            logElement.scrollTop = logElement.scrollHeight;
+            console.log(`[DEBUG] ${message}`);
+        }
+
+        function updateConnectionStatus(message, isConnected) {
+            const statusElement = document.getElementById('connectionStatus');
+            statusElement.textContent = message;
+            statusElement.className = 'status ' + (isConnected ? 'connected' : 'disconnected');
+            log(`Connection status: ${message}`);
+        }
+
+        function connectWebSocket() {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const userId = document.getElementById('userId').value;
+
+            if (!userId) {
+                log('ERROR: Please enter your User ID first');
+                alert('Please enter your User ID first');
+                return;
+            }
+
+            log(`Attempting to connect to WebSocket at ${baseUrl}/ws with userId: ${userId}`);
+
+            try {
+                const socket = new SockJS(baseUrl + '/ws?userId=' + encodeURIComponent(userId));
+                stompClient = Stomp.over(socket);
+                
+                // Enable debug for STOMP
+                stompClient.debug = function(str) {
+                    log(`STOMP: ${str}`);
+                };
+
+                stompClient.connect({
+                    'userId': userId
+                }, function (frame) {
+                    updateConnectionStatus('Connected', true);
+                    log(`WebSocket connected successfully: ${frame}`);
+                    setupSubscriptions(userId);
+                }, function (error) {
+                    updateConnectionStatus('Connection failed: ' + error, false);
+                    log(`WebSocket connection failed: ${error}`);
+                });
+            } catch (error) {
+                log(`ERROR: Exception during connection: ${error}`);
+            }
+        }
+
+        function setupSubscriptions(userId) {
+            log('Setting up WebSocket subscriptions...');
+
+            // Subscribe to call notifications
+            const callNotificationSub = stompClient.subscribe('/user/queue/call-notifications', function (message) {
+                notificationCount++;
+                log(`📞 Call notification received (#${notificationCount}): ${message.body}`);
+                
+                try {
+                    const notification = JSON.parse(message.body);
+                    handleCallNotification(notification);
+                    updateLatestNotification('call-notification', notification);
+                } catch (error) {
+                    log(`ERROR: Failed to parse call notification: ${error}`);
+                }
+            });
+            subscriptions.push(callNotificationSub);
+            log('✅ Subscribed to /user/queue/call-notifications');
+
+            // Subscribe to signaling messages
+            const signalingSub = stompClient.subscribe('/user/queue/signaling', function (message) {
+                log(`🔄 Signaling message received: ${message.body}`);
+                updateLatestNotification('signaling', JSON.parse(message.body));
+            });
+            subscriptions.push(signalingSub);
+            log('✅ Subscribed to /user/queue/signaling');
+
+            // Subscribe to connection status
+            const connectionSub = stompClient.subscribe('/user/queue/connection-status', function (message) {
+                log(`🔗 Connection status received: ${message.body}`);
+                updateLatestNotification('connection-status', JSON.parse(message.body));
+            });
+            subscriptions.push(connectionSub);
+            log('✅ Subscribed to /user/queue/connection-status');
+
+            // Subscribe to errors
+            const errorSub = stompClient.subscribe('/user/queue/errors', function (message) {
+                log(`❌ Error received: ${message.body}`);
+                updateLatestNotification('error', { message: message.body });
+            });
+            subscriptions.push(errorSub);
+            log('✅ Subscribed to /user/queue/errors');
+
+            log(`✅ All subscriptions setup complete. Total subscriptions: ${subscriptions.length}`);
+        }
+
+        function disconnectWebSocket() {
+            if (stompClient !== null) {
+                subscriptions.forEach(sub => sub.unsubscribe());
+                subscriptions = [];
+                stompClient.disconnect();
+                stompClient = null;
+            }
+            updateConnectionStatus('Disconnected', false);
+            log('WebSocket disconnected');
+        }
+
+        function handleCallNotification(notification) {
+            log(`Processing call notification: ${JSON.stringify(notification, null, 2)}`);
+            
+            if (notification.type === 'CALL_INVITATION') {
+                log('🔔 INCOMING CALL DETECTED!');
+                document.getElementById('callStatus').style.display = 'block';
+                document.getElementById('callStatus').innerHTML = `
+                    <h3>📞 INCOMING CALL</h3>
+                    <p><strong>From:</strong> ${notification.callerId}</p>
+                    <p><strong>Type:</strong> ${notification.callType}</p>
+                    <p><strong>Session:</strong> ${notification.callSessionId}</p>
+                    <button class="button success" onclick="acceptCall('${notification.callSessionId}')">Accept</button>
+                    <button class="button danger" onclick="rejectCall('${notification.callSessionId}')">Reject</button>
+                `;
+            } else if (notification.type === 'CALL_STATUS_UPDATE') {
+                log(`📱 Call status update: ${notification.status}`);
+                document.getElementById('callStatus').innerHTML = `
+                    <h3>Call Status Update</h3>
+                    <p><strong>Status:</strong> ${notification.status}</p>
+                    <p><strong>Session:</strong> ${notification.callSessionId}</p>
+                `;
+            }
+        }
+
+        function updateLatestNotification(type, data) {
+            const element = document.getElementById('latestNotification');
+            element.innerHTML = `
+                <h4>Latest: ${type}</h4>
+                <pre>${JSON.stringify(data, null, 2)}</pre>
+                <small>Received at: ${new Date().toLocaleTimeString()}</small>
+            `;
+        }
+
+        function simulateIncomingCall() {
+            const callerId = document.getElementById('callerId').value;
+            const callType = document.getElementById('callType').value;
+            
+            const fakeNotification = {
+                type: 'CALL_INVITATION',
+                callSessionId: 'debug-session-' + Date.now(),
+                callerId: callerId,
+                callType: callType,
+                status: 'RINGING',
+                timestamp: new Date().toISOString()
+            };
+            
+            log('🧪 Simulating incoming call...');
+            handleCallNotification(fakeNotification);
+        }
+
+        function testWebSocketConnection() {
+            if (!stompClient || !stompClient.connected) {
+                log('❌ WebSocket is not connected');
+                return;
+            }
+            
+            log('✅ WebSocket is connected');
+            log(`Connection state: ${stompClient.connected}`);
+            log(`Subscriptions count: ${subscriptions.length}`);
+        }
+
+        function checkSubscriptions() {
+            log('📋 Checking subscriptions...');
+            subscriptions.forEach((sub, index) => {
+                log(`Subscription ${index + 1}: ${sub.id || 'Unknown ID'}`);
+            });
+        }
+
+        async function initiateRealCall() {
+            const targetCalleeId = document.getElementById('targetCalleeId').value;
+            const userId = document.getElementById('userId').value;
+            const baseUrl = document.getElementById('baseUrl').value;
+
+            if (!targetCalleeId) {
+                log('ERROR: Please enter target callee ID');
+                return;
+            }
+
+            log(`🚀 Initiating real call from ${userId} to ${targetCalleeId}`);
+
+            const requestBody = {
+                calleeId: targetCalleeId,
+                callType: 'VOICE',
+                sessionDescription: 'debug-sdp-offer'
+            };
+
+            try {
+                const response = await fetch(baseUrl + '/v1/webrtc/call/initiate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Identity-Id': userId
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                log(`📞 Call initiation response: ${JSON.stringify(data, null, 2)}`);
+                
+                if (response.ok) {
+                    log('✅ Call initiated successfully');
+                } else {
+                    log(`❌ Call initiation failed: ${data.message || 'Unknown error'}`);
+                }
+            } catch (error) {
+                log(`❌ Error initiating call: ${error.message}`);
+            }
+        }
+
+        async function acceptCall(callSessionId) {
+            const userId = document.getElementById('userId').value;
+            const baseUrl = document.getElementById('baseUrl').value;
+
+            log(`✅ Accepting call: ${callSessionId}`);
+
+            const requestBody = {
+                callSessionId: callSessionId,
+                action: 'ACCEPTED',
+                sessionDescription: 'debug-sdp-answer'
+            };
+
+            try {
+                const response = await fetch(baseUrl + '/v1/webrtc/call/action', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Identity-Id': userId
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                log(`✅ Call accept response: ${JSON.stringify(data, null, 2)}`);
+            } catch (error) {
+                log(`❌ Error accepting call: ${error.message}`);
+            }
+        }
+
+        async function rejectCall(callSessionId) {
+            const userId = document.getElementById('userId').value;
+            const baseUrl = document.getElementById('baseUrl').value;
+
+            log(`❌ Rejecting call: ${callSessionId}`);
+
+            const requestBody = {
+                callSessionId: callSessionId,
+                action: 'REJECTED'
+            };
+
+            try {
+                const response = await fetch(baseUrl + '/v1/webrtc/call/action', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Identity-Id': userId
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                log(`❌ Call reject response: ${JSON.stringify(data, null, 2)}`);
+            } catch (error) {
+                log(`❌ Error rejecting call: ${error.message}`);
+            }
+        }
+
+        function checkForCalls() {
+            log('🔍 Checking for active calls or notifications...');
+            if (notificationCount === 0) {
+                log('ℹ️ No notifications received yet');
+            } else {
+                log(`ℹ️ Total notifications received: ${notificationCount}`);
+            }
+        }
+
+        function clearNotifications() {
+            document.getElementById('latestNotification').textContent = 'No notifications received yet';
+            log('🧹 Notifications cleared');
+        }
+
+        function clearLog() {
+            document.getElementById('debugLog').textContent = 'Debug log cleared...\n';
+        }
+
+        function exportLog() {
+            const logContent = document.getElementById('debugLog').textContent;
+            const blob = new Blob([logContent], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `debug-log-${new Date().getTime()}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // Auto-generate sample UUID
+        window.addEventListener('load', function() {
+            if (!document.getElementById('userId').value) {
+                const sampleUUID = 'debug-user-' + Math.random().toString(36).substr(2, 9);
+                document.getElementById('userId').value = sampleUUID;
+            }
+            if (!document.getElementById('targetCalleeId').value) {
+                const targetUUID = 'target-user-' + Math.random().toString(36).substr(2, 9);
+                document.getElementById('targetCalleeId').value = targetUUID;
+            }
+            log('🚀 Debug page loaded successfully');
+        });
+
+        // Error handling
+        window.addEventListener('error', function(event) {
+            log(`🚨 JavaScript Error: ${event.error}`);
+        });
+    </script>
+</body>
+</html> 

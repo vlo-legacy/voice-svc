@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Voice Call API Test</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <script src="webrtc-test.js"></script>
+    <script src="demo-data.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/adapter-webrtc@8.2.2/out/adapter.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .section {
+            margin-bottom: 40px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 25px;
+            border-left: 5px solid #667eea;
+        }
+
+        .section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            align-items: end;
+        }
+
+        .form-row > div {
+            flex: 1;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 600;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e5e9;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        textarea {
+            height: 80px;
+            resize: vertical;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin: 5px;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button.danger {
+            background: linear-gradient(135deg, #ff416c 0%, #ff4b2b 100%);
+        }
+
+        button.success {
+            background: linear-gradient(135deg, #56ab2f 0%, #a8e6cf 100%);
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            font-weight: 600;
+        }
+
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .response {
+            background: #f1f3f4;
+            border: 1px solid #dadce0;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .log {
+            background: #1a1a1a;
+            color: #00ff00;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            max-height: 200px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .call-item {
+            background: white;
+            border: 1px solid #e1e5e9;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+
+        .call-item.active {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+
+        .call-item h4 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .call-item p {
+            color: #666;
+            margin: 5px 0;
+            font-size: 14px;
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #667eea;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); }
+            to { transform: translateX(0); }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .incoming-call {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+            animation: slideInFromTop 0.3s ease-out;
+            padding: 60px 20px 40px;
+            box-sizing: border-box;
+        }
+
+        @keyframes slideInFromTop {
+            from {
+                transform: translateY(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .incoming-call .call-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .incoming-call .call-header h3 {
+            font-size: 1.1em;
+            margin: 0;
+            opacity: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .incoming-call .caller-section {
+            text-align: center;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .incoming-call .caller-avatar {
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4em;
+            margin-bottom: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+            animation: pulse 2s infinite;
+            border: 6px solid rgba(255,255,255,0.3);
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 20px 40px rgba(0,0,0,0.3), 0 0 0 0 rgba(255,255,255,0.7);
+            }
+            50% {
+                transform: scale(1.05);
+                box-shadow: 0 25px 50px rgba(0,0,0,0.4), 0 0 0 20px rgba(255,255,255,0);
+            }
+        }
+
+        .incoming-call .caller-name {
+            font-size: 2.2em;
+            font-weight: 300;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .incoming-call .caller-details {
+            font-size: 1em;
+            opacity: 0.8;
+            margin-bottom: 15px;
+        }
+
+        .incoming-call .call-type-badge {
+            background: rgba(255,255,255,0.2);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .incoming-call .call-timer {
+            font-size: 1.1em;
+            opacity: 0.9;
+            font-family: monospace;
+        }
+
+        .call-actions {
+            display: flex;
+            gap: 60px;
+            justify-content: center;
+            align-items: center;
+            margin-top: 40px;
+        }
+
+        .call-action-btn {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            font-size: 2em;
+            color: white;
+            transition: all 0.3s ease;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .call-action-btn.accept {
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+        }
+
+        .call-action-btn.reject {
+            background: linear-gradient(135deg, #dc3545 0%, #fd7e14 100%);
+        }
+
+        .call-action-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.4);
+        }
+
+        .call-action-btn:active {
+            transform: scale(0.95);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Call status overlay */
+        .call-status-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0,0,0,0.8);
+            z-index: 1999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 1.5em;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>WebRTC Voice Call API Test</h1>
+            <p>Test your WebRTC API endpoints and WebSocket connections</p>
+        </div>
+
+        <div class="content">
+            <!-- Connection Section -->
+            <div class="section">
+                <h2>🔌 Connection Settings</h2>
+                <div class="form-row">
+                    <div>
+                        <label for="baseUrl">Base URL:</label>
+                        <input type="text" id="baseUrl" value="http://localhost:8099" placeholder="http://localhost:8099">
+                    </div>
+                    <div>
+                        <label for="userId">Your User ID:</label>
+                        <input type="text" id="userId" placeholder="Enter your UUID">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <button onclick="connectWebSocket()">Connect WebSocket</button>
+                        <button onclick="disconnectWebSocket()" class="danger">Disconnect</button>
+                        <button onclick="testHealth()">Health Check</button>
+                    </div>
+                </div>
+                <div id="connectionStatus" class="status disconnected">Disconnected</div>
+                <div id="callStatus" class="status info hidden">Call Status: Not Connected</div>
+                
+                <!-- Audio Elements -->
+                <audio id="localAudio" autoplay muted style="display: none;"></audio>
+                <audio id="remoteAudio" autoplay style="display: none;"></audio>
+                
+                <!-- Device Selection -->
+                <div class="form-group">
+                    <h3>🎧 Device Settings</h3>
+                    <div class="form-row">
+                        <div>
+                            <label for="audioInput">Microphone:</label>
+                            <select id="audioInput" onchange="updateAudioInput()">
+                                <option value="">Select Microphone</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="audioOutput">Speaker:</label>
+                            <select id="audioOutput" onchange="updateAudioOutput()">
+                                <option value="">Select Speaker</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button onclick="loadDevices()" class="success">🔄 Refresh Devices</button>
+                </div>
+                
+                <!-- TURN Server Configuration -->
+                <div class="form-group">
+                    <h3>🌐 TURN Server Configuration</h3>
+                    <div class="form-row">
+                        <div>
+                            <label for="turnServer">TURN Server URL:</label>
+                            <input type="text" id="turnServer" placeholder="turn:your-turn-server.com:3478" value="turn:your-turn-server.com:3478">
+                        </div>
+                        <div>
+                            <label for="turnUsername">Username:</label>
+                            <input type="text" id="turnUsername" placeholder="your-username" value="your-username">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label for="turnPassword">Password:</label>
+                            <input type="password" id="turnPassword" placeholder="your-password" value="your-password">
+                        </div>
+                        <div>
+                            <label for="stunServer">STUN Server URL:</label>
+                            <input type="text" id="stunServer" placeholder="stun:stun.l.google.com:19302" value="stun:stun.l.google.com:19302">
+                        </div>
+                    </div>
+                    <button onclick="updateTurnConfig()" class="success">🔄 Update TURN Config</button>
+                    <button onclick="testTurnConnection()" class="success">🧪 Test TURN Connection</button>
+                </div>
+                
+                <!-- Call Controls -->
+                <div id="callControls" class="form-group" style="display: none;">
+                    <h3>🎤 Call Controls</h3>
+                    <button id="muteButton" onclick="toggleMute()" class="success">🔇 Mute</button>
+                    <button onclick="endCurrentCall()" class="danger">📞 End Call</button>
+                    <div class="form-row">
+                        <div>
+                            <label>Volume:</label>
+                            <input type="range" id="volumeSlider" min="0" max="100" value="50" onchange="updateVolume()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid">
+                <!-- Call Management Section -->
+                <div class="section">
+                    <h2>📞 Call Management</h2>
+                    
+                    <div class="form-group">
+                        <h3>Initiate Call</h3>
+                        <div class="form-row">
+                            <div>
+                                <label for="calleeId">Callee ID:</label>
+                                <input type="text" id="calleeId" placeholder="UUID of person to call">
+                            </div>
+                            <div>
+                                <label for="callType">Call Type:</label>
+                                <select id="callType">
+                                    <option value="VOICE">Voice</option>
+                                    <option value="VIDEO">Video</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button onclick="initiateCall()">Start Call</button>
+                        <button onclick="initializeDevices()" class="success">Test Microphone</button>
+                    </div>
+
+                    <div class="form-group">
+                        <h3>Call Actions</h3>
+                        <div class="form-row">
+                            <div>
+                                <label for="actionCallSessionId">Call Session ID:</label>
+                                <input type="text" id="actionCallSessionId" placeholder="Call session UUID">
+                            </div>
+                            <div>
+                                <label for="callAction">Action:</label>
+                                <select id="callAction">
+                                    <option value="ACCEPTED">Accept</option>
+                                    <option value="REJECTED">Reject</option>
+                                    <option value="ENDED">End</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button onclick="handleCallAction()">Execute Action</button>
+                    </div>
+
+                    <div class="form-group">
+                        <button onclick="getActiveCalls()" class="success">Get Active Calls</button>
+                        <button onclick="getMissedCallsCount()" class="success">Get Missed Calls</button>
+                        <button onclick="getCallHistory()" class="success">Get Call History</button>
+                    </div>
+                </div>
+
+                <!-- WebRTC Signaling Section -->
+                <div class="section">
+                    <h2>🔄 WebRTC Signaling</h2>
+                    
+                    <div class="form-group">
+                        <h3>Send Signaling Message</h3>
+                        <div class="form-row">
+                            <div>
+                                <label for="signalingCallSessionId">Call Session ID:</label>
+                                <input type="text" id="signalingCallSessionId" placeholder="Call session UUID">
+                            </div>
+                            <div>
+                                <label for="receiverId">Receiver ID:</label>
+                                <input type="text" id="receiverId" placeholder="Receiver UUID">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div>
+                                <label for="signalingType">Type:</label>
+                                <select id="signalingType">
+                                    <option value="OFFER">Offer</option>
+                                    <option value="ANSWER">Answer</option>
+                                    <option value="ICE_CANDIDATE">ICE Candidate</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="signalingPayload">Payload (SDP/ICE data):</label>
+                            <textarea id="signalingPayload" placeholder="Enter WebRTC SDP or ICE candidate data"></textarea>
+                        </div>
+                        <button onclick="sendSignalingMessage()">Send Message</button>
+                    </div>
+
+                    <div class="form-group">
+                        <button onclick="getUnprocessedMessages()" class="success">Get Unprocessed Messages</button>
+                        <button onclick="markAllMessagesProcessed()" class="success">Mark All as Processed</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Calls Display -->
+            <div class="section">
+                <h2>📱 Active Calls</h2>
+                <div id="activeCallsDisplay">
+                    <p>No active calls</p>
+                </div>
+            </div>
+
+            <!-- Response Display -->
+            <div class="section">
+                <h2>📄 API Response</h2>
+                <div id="responseDisplay" class="response">No response yet</div>
+            </div>
+
+            <!-- Advanced Testing -->
+            <div class="section">
+                <h2>🧪 Advanced Testing</h2>
+                <div class="grid">
+                    <div>
+                        <h3>Performance Tests</h3>
+                        <button onclick="runQuickPerformanceTest()" class="success">Quick Performance Test (5 calls)</button>
+                        <button onclick="runStressTest()" class="success">Stress Test (10s)</button>
+                        <button onclick="testWebSocketConnections()" class="success">WebSocket Stress Test</button>
+                    </div>
+                    <div>
+                        <h3>Demo Scenarios</h3>
+                        <button onclick="runDemoScenario('Basic Voice Call')" class="success">Basic Voice Call</button>
+                        <button onclick="runDemoScenario('Call Rejection')" class="success">Call Rejection</button>
+                        <button onclick="runDemoScenario('Busy Call')" class="success">Busy Call</button>
+                        <button onclick="runDemoScenario('Multiple ICE Candidates')" class="success">Heavy Signaling</button>
+                    </div>
+                    <div>
+                        <h3>Demo Data</h3>
+                        <button onclick="fillDemoUser(0)">Use Alice</button>
+                        <button onclick="fillDemoUser(1)">Use Bob</button>
+                        <button onclick="fillDemoUser(2)">Use Carol</button>
+                        <button onclick="fillDemoCallee(1)">Set Bob as Callee</button>
+                        <button onclick="fillSampleSDP()">Fill Sample SDP</button>
+                    </div>
+                    <div>
+                        <h3>Interface Tests</h3>
+                        <button onclick="testIncomingCallInterface()" class="success">Test Incoming Call UI</button>
+                        <button onclick="testVideoCallInterface()" class="success">Test Video Call UI</button>
+                        <button onclick="testCallStatusOverlay()" class="success">Test Status Overlay</button>
+                    </div>
+                    <div>
+                        <h3>Test Reports</h3>
+                        <button onclick="downloadTestReport()" class="success">Download Test Report</button>
+                        <button onclick="clearTestResults()">Clear Test Results</button>
+                    </div>
+                </div>
+                <div id="testProgress" class="status info hidden">
+                    <div id="progressText">Running tests...</div>
+                    <div id="progressBar" style="width: 100%; height: 10px; background: #e1e5e9; border-radius: 5px; margin-top: 10px;">
+                        <div id="progress" style="width: 0%; height: 100%; background: #667eea; border-radius: 5px; transition: width 0.3s;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- WebSocket Log -->
+            <div class="section">
+                <h2>🔄 WebSocket Log</h2>
+                <div id="wsLog" class="log">WebSocket not connected</div>
+                <button onclick="clearLog()">Clear Log</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Incoming Call Interface -->
+    <div id="incomingCallModal" class="incoming-call hidden">
+        <div class="call-header">
+            <h3>📞 Incoming Call</h3>
+        </div>
+        
+        <div class="caller-section">
+            <div class="caller-avatar" id="callerAvatar">
+                📞
+            </div>
+            <div class="caller-name" id="callerNameDisplay">
+                Unknown Caller
+            </div>
+            <div class="caller-details" id="callerIdDisplay">
+                Loading...
+            </div>
+            <div class="call-type-badge" id="callTypeBadge">
+                VOICE CALL
+            </div>
+            <div class="call-timer" id="callTimer">
+                00:00
+            </div>
+        </div>
+        
+        <div class="call-actions">
+            <button onclick="rejectIncomingCall()" class="call-action-btn reject" title="Decline">
+                ❌
+            </button>
+            <button onclick="acceptIncomingCall()" class="call-action-btn accept" title="Accept">
+                📞
+            </button>
+        </div>
+    </div>
+
+    <!-- Call Status Overlay -->
+    <div id="callStatusOverlay" class="call-status-overlay hidden">
+        <div id="callStatusMessage">Processing call...</div>
+    </div>
+
+    <!-- Audio element for call notifications -->
+    <audio id="incomingCallSound" preload="auto" loop>
+        <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmMbBTuO0/LNeSsFJH/K8N2QQAoUXrTp66hVFApGn+DyvmMbBTuO0/LNeSsFJH/K8N2QQAoUXrTp66hVFAm+5LtqEgI+ltryxnkpBCSAzfPYiTcIGGi68OWhTQwPUarm8LZjHAU4k9n0w3klBSt+zO7dmj8LEVm16Om2VB" type="audio/wav">
+    </audio>
+
+    <script>
+        let stompClient = null;
+        let currentIncomingCall = null;
+        let unprocessedMessageIds = [];
+
+        // WebRTC Configuration
+        let localStream = null;
+        let remoteStream = null;
+        let peerConnection = null;
+        let currentCallSession = null;
+        let isCallActive = false;
+        let isMuted = false;
+        let isVideoEnabled = false;
+
+        // TURN Server Configuration
+        const rtcConfiguration = {
+            iceServers: [
+                {
+                    urls: 'stun:stun.l.google.com:19302'
+                },
+                {
+                    urls: 'stun:stun1.l.google.com:19302'
+                },
+                {
+                    urls: 'turn:your-turn-server.com:3478',
+                    username: 'your-username',
+                    credential: 'your-password'
+                }
+            ],
+            iceCandidatePoolSize: 10
+        };
+
+        // Audio/Video Constraints
+        const mediaConstraints = {
+            audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true
+            },
+            video: false // Set to true for video calls
+        };
+
+        // WebSocket Functions
+        function connectWebSocket() {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const userId = document.getElementById('userId').value;
+
+            if (!userId) {
+                showNotification('Please enter your User ID first', 'error');
+                return;
+            }
+
+            const socket = new SockJS(baseUrl + '/ws?userId=' + encodeURIComponent(userId));
+            stompClient = Stomp.over(socket);
+
+            stompClient.connect({
+                'userId': userId
+            }, function (frame) {
+                updateConnectionStatus('Connected', true);
+                logMessage('Connected to WebSocket: ' + frame);
+
+                // Subscribe to topics
+                stompClient.subscribe('/user/queue/call-notifications', function (message) {
+                    const notification = JSON.parse(message.body);
+                    logMessage('Call notification received: ' + JSON.stringify(notification, null, 2));
+                    handleCallNotification(notification);
+                });
+
+                stompClient.subscribe('/user/queue/signaling', function (message) {
+                    const signalingMessage = JSON.parse(message.body);
+                    logMessage('Signaling message received: ' + JSON.stringify(signalingMessage, null, 2));
+                    handleSignalingMessage(signalingMessage);
+                });
+
+                stompClient.subscribe('/user/queue/connection-status', function (message) {
+                    const status = JSON.parse(message.body);
+                    logMessage('Connection status: ' + JSON.stringify(status, null, 2));
+                });
+
+                stompClient.subscribe('/user/queue/call-events', function (message) {
+                    logMessage('Call event: ' + message.body);
+                });
+
+                stompClient.subscribe('/user/queue/errors', function (message) {
+                    logMessage('Error: ' + message.body);
+                    showNotification('WebSocket Error: ' + message.body, 'error');
+                });
+
+            }, function (error) {
+                updateConnectionStatus('Connection failed: ' + error, false);
+                logMessage('Connection failed: ' + error);
+            });
+        }
+
+        function disconnectWebSocket() {
+            if (stompClient !== null) {
+                stompClient.disconnect();
+            }
+            updateConnectionStatus('Disconnected', false);
+            logMessage('Disconnected from WebSocket');
+        }
+
+        function updateConnectionStatus(message, isConnected) {
+            const statusElement = document.getElementById('connectionStatus');
+            statusElement.textContent = message;
+            statusElement.className = 'status ' + (isConnected ? 'connected' : 'disconnected');
+        }
+
+        function logMessage(message) {
+            const logElement = document.getElementById('wsLog');
+            const timestamp = new Date().toLocaleTimeString();
+            logElement.textContent += `[${timestamp}] ${message}\n`;
+            logElement.scrollTop = logElement.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('wsLog').textContent = '';
+        }
+
+        // API Functions
+        async function makeApiCall(endpoint, method = 'GET', body = null) {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const userId = document.getElementById('userId').value;
+
+            if (!userId) {
+                showNotification('Please enter your User ID first', 'error');
+                return;
+            }
+
+            const options = {
+                method: method,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Identity-Id': userId
+                }
+            };
+
+            if (body) {
+                options.body = JSON.stringify(body);
+            }
+
+            try {
+                const response = await fetch(baseUrl + endpoint, options);
+                const data = await response.json();
+                
+                document.getElementById('responseDisplay').textContent = JSON.stringify(data, null, 2);
+                
+                if (response.ok) {
+                    showNotification('API call successful', 'success');
+                } else {
+                    showNotification('API call failed: ' + data.message, 'error');
+                }
+                
+                return data;
+            } catch (error) {
+                const errorMessage = 'Error: ' + error.message;
+                document.getElementById('responseDisplay').textContent = errorMessage;
+                showNotification(errorMessage, 'error');
+                throw error;
+            }
+        }
+
+        async function testHealth() {
+            await makeApiCall('/v1/webrtc/health');
+        }
+
+        async function initiateCall() {
+            // Use WebRTC call instead of basic API call
+            await initiateWebRTCCall();
+        }
+
+        async function handleCallAction() {
+            const callSessionId = document.getElementById('actionCallSessionId').value;
+            const action = document.getElementById('callAction').value;
+
+            if (!callSessionId) {
+                showNotification('Please enter Call Session ID', 'error');
+                return;
+            }
+
+            const requestBody = {
+                callSessionId: callSessionId,
+                action: action,
+                sessionDescription: action === 'ACCEPTED' ? 'sample-sdp-answer' : null
+            };
+
+            await makeApiCall('/v1/webrtc/call/action', 'POST', requestBody);
+        }
+
+        async function sendSignalingMessage() {
+            const callSessionId = document.getElementById('signalingCallSessionId').value;
+            const receiverId = document.getElementById('receiverId').value;
+            const type = document.getElementById('signalingType').value;
+            const payload = document.getElementById('signalingPayload').value;
+
+            if (!callSessionId || !receiverId || !payload) {
+                showNotification('Please fill all signaling fields', 'error');
+                return;
+            }
+
+            const requestBody = {
+                callSessionId: callSessionId,
+                receiverId: receiverId,
+                type: type,
+                payload: payload
+            };
+
+            await makeApiCall('/v1/webrtc/signaling/send', 'POST', requestBody);
+        }
+
+        async function getActiveCalls() {
+            const response = await makeApiCall('/v1/webrtc/calls/active');
+            if (response && response.success) {
+                displayActiveCalls(response.data);
+            }
+        }
+
+        async function getCallHistory() {
+            await makeApiCall('/v1/webrtc/calls/history');
+        }
+
+        async function getMissedCallsCount() {
+            await makeApiCall('/v1/webrtc/calls/missed-count');
+        }
+
+        async function getUnprocessedMessages() {
+            const response = await makeApiCall('/v1/webrtc/signaling/unprocessed');
+            if (response && response.success) {
+                unprocessedMessageIds = response.data.map(msg => msg.id);
+                logMessage(`Retrieved ${unprocessedMessageIds.length} unprocessed messages`);
+            }
+        }
+
+        async function markAllMessagesProcessed() {
+            if (unprocessedMessageIds.length === 0) {
+                showNotification('No unprocessed messages to mark', 'info');
+                return;
+            }
+
+            const requestBody = {
+                messageIds: unprocessedMessageIds
+            };
+
+            const response = await makeApiCall('/v1/webrtc/signaling/mark-processed', 'POST', requestBody);
+            if (response && response.success) {
+                unprocessedMessageIds = [];
+                logMessage('All messages marked as processed');
+            }
+        }
+
+        // WebRTC Device and Call Functions
+        async function initializeDevices() {
+            try {
+                showNotification('🎤 Requesting microphone access...', 'info');
+                localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+                
+                // Create audio element for local stream preview
+                const localAudio = document.getElementById('localAudio');
+                if (localAudio) {
+                    localAudio.srcObject = localStream;
+                    localAudio.muted = true; // Prevent feedback
+                }
+                
+                showNotification('✅ Microphone access granted', 'success');
+                logMessage('Local media stream initialized');
+                return true;
+            } catch (error) {
+                showNotification('❌ Failed to access microphone: ' + error.message, 'error');
+                logMessage('Failed to get user media: ' + error.message);
+                return false;
+            }
+        }
+
+        async function createPeerConnection() {
+            try {
+                peerConnection = new RTCPeerConnection(rtcConfiguration);
+                
+                // Add local stream to peer connection
+                if (localStream) {
+                    localStream.getTracks().forEach(track => {
+                        peerConnection.addTrack(track, localStream);
+                    });
+                }
+                
+                // Handle remote stream
+                peerConnection.ontrack = (event) => {
+                    logMessage('Remote stream received');
+                    remoteStream = event.streams[0];
+                    const remoteAudio = document.getElementById('remoteAudio');
+                    if (remoteAudio) {
+                        remoteAudio.srcObject = remoteStream;
+                    }
+                };
+                
+                // Handle ICE candidates
+                peerConnection.onicecandidate = (event) => {
+                    if (event.candidate && currentCallSession) {
+                        logMessage('Sending ICE candidate');
+                        sendIceCandidate(event.candidate);
+                    }
+                };
+                
+                // Handle connection state changes
+                peerConnection.onconnectionstatechange = () => {
+                    logMessage('Connection state: ' + peerConnection.connectionState);
+                    updateCallStatus(peerConnection.connectionState);
+                };
+                
+                // Handle ICE connection state changes
+                peerConnection.oniceconnectionstatechange = () => {
+                    logMessage('ICE connection state: ' + peerConnection.iceConnectionState);
+                    if (peerConnection.iceConnectionState === 'connected') {
+                        showNotification('📞 Call connected successfully', 'success');
+                        isCallActive = true;
+                    } else if (peerConnection.iceConnectionState === 'disconnected') {
+                        showNotification('📞 Call disconnected', 'info');
+                        endCurrentCall();
+                    }
+                };
+                
+                logMessage('Peer connection created');
+                return peerConnection;
+            } catch (error) {
+                logMessage('Failed to create peer connection: ' + error.message);
+                showNotification('❌ Failed to create peer connection', 'error');
+                return null;
+            }
+        }
+
+        async function initiateWebRTCCall() {
+            const calleeId = document.getElementById('calleeId').value;
+            const callType = document.getElementById('callType').value;
+
+            if (!calleeId) {
+                showNotification('Please enter Callee ID', 'error');
+                return;
+            }
+
+            // Initialize devices first
+            const deviceInitialized = await initializeDevices();
+            if (!deviceInitialized) {
+                return;
+            }
+
+            // Create peer connection
+            const pc = await createPeerConnection();
+            if (!pc) {
+                return;
+            }
+
+            try {
+                // Create offer
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                
+                // Send call initiation request with SDP offer
+                const requestBody = {
+                    calleeId: calleeId,
+                    callType: callType,
+                    sessionDescription: JSON.stringify(offer)
+                };
+
+                const response = await makeApiCall('/v1/webrtc/call/initiate', 'POST', requestBody);
+                if (response && response.success) {
+                    currentCallSession = response.data.callSessionId;
+                    document.getElementById('actionCallSessionId').value = currentCallSession;
+                    showNotification('📞 Call initiated, waiting for answer...', 'info');
+                    
+                    // Update UI to show call in progress
+                    updateCallUI(true);
+                }
+            } catch (error) {
+                showNotification('❌ Failed to initiate call: ' + error.message, 'error');
+                logMessage('Failed to initiate call: ' + error.message);
+            }
+        }
+
+        async function acceptWebRTCCall(callSessionId) {
+            try {
+                // Initialize devices first
+                const deviceInitialized = await initializeDevices();
+                if (!deviceInitialized) {
+                    return;
+                }
+
+                // Create peer connection
+                const pc = await createPeerConnection();
+                if (!pc) {
+                    return;
+                }
+
+                // Create answer
+                const answer = await peerConnection.createAnswer();
+                await peerConnection.setLocalDescription(answer);
+                
+                // Send accept response with SDP answer
+                const requestBody = {
+                    callSessionId: callSessionId,
+                    action: 'ACCEPTED',
+                    sessionDescription: JSON.stringify(answer)
+                };
+
+                const response = await makeApiCall('/v1/webrtc/call/action', 'POST', requestBody);
+                if (response && response.success) {
+                    currentCallSession = callSessionId;
+                    isCallActive = true;
+                    showNotification('✅ Call accepted', 'success');
+                    
+                    // Update UI to show call in progress
+                    updateCallUI(true);
+                }
+            } catch (error) {
+                showNotification('❌ Failed to accept call: ' + error.message, 'error');
+                logMessage('Failed to accept call: ' + error.message);
+            }
+        }
+
+        async function endCurrentCall() {
+            if (currentCallSession) {
+                const requestBody = {
+                    callSessionId: currentCallSession,
+                    action: 'ENDED'
+                };
+
+                await makeApiCall('/v1/webrtc/call/action', 'POST', requestBody);
+            }
+            
+            // Clean up WebRTC resources
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            
+            if (remoteStream) {
+                remoteStream = null;
+            }
+            
+            currentCallSession = null;
+            isCallActive = false;
+            isMuted = false;
+            
+            // Update UI
+            updateCallUI(false);
+            hideIncomingCall();
+            
+            showNotification('📞 Call ended', 'info');
+            logMessage('Call ended and resources cleaned up');
+        }
+
+        async function sendIceCandidate(candidate) {
+            if (!currentCallSession) return;
+            
+            const requestBody = {
+                callSessionId: currentCallSession,
+                receiverId: currentIncomingCall ? currentIncomingCall.callerId : document.getElementById('calleeId').value,
+                type: 'ICE_CANDIDATE',
+                payload: JSON.stringify(candidate)
+            };
+
+            await makeApiCall('/v1/webrtc/signaling/send', 'POST', requestBody);
+        }
+
+        async function handleRemoteOffer(offer) {
+            if (!peerConnection) {
+                await createPeerConnection();
+            }
+            
+            try {
+                await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+                logMessage('Remote offer set successfully');
+            } catch (error) {
+                logMessage('Failed to set remote offer: ' + error.message);
+            }
+        }
+
+        async function handleRemoteAnswer(answer) {
+            if (!peerConnection) return;
+            
+            try {
+                await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
+                logMessage('Remote answer set successfully');
+            } catch (error) {
+                logMessage('Failed to set remote answer: ' + error.message);
+            }
+        }
+
+        async function handleRemoteIceCandidate(candidate) {
+            if (!peerConnection) return;
+            
+            try {
+                await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+                logMessage('Remote ICE candidate added successfully');
+            } catch (error) {
+                logMessage('Failed to add remote ICE candidate: ' + error.message);
+            }
+        }
+
+        function toggleMute() {
+            if (localStream) {
+                const audioTrack = localStream.getAudioTracks()[0];
+                if (audioTrack) {
+                    audioTrack.enabled = !audioTrack.enabled;
+                    isMuted = !audioTrack.enabled;
+                    updateMuteButton();
+                    showNotification(isMuted ? '🔇 Microphone muted' : '🎤 Microphone unmuted', 'info');
+                }
+            }
+        }
+
+        function updateMuteButton() {
+            const muteButton = document.getElementById('muteButton');
+            if (muteButton) {
+                muteButton.textContent = isMuted ? '🔇 Unmute' : '🔇 Mute';
+                muteButton.className = isMuted ? 'button danger' : 'button';
+            }
+        }
+
+        function updateCallUI(inCall) {
+            const callControls = document.getElementById('callControls');
+            if (callControls) {
+                callControls.style.display = inCall ? 'block' : 'none';
+            }
+            
+            const initiateButton = document.querySelector('button[onclick="initiateCall()"]');
+            if (initiateButton) {
+                initiateButton.disabled = inCall;
+                initiateButton.textContent = inCall ? 'Call in Progress...' : 'Start Call';
+            }
+        }
+
+        function updateCallStatus(status) {
+            const statusElement = document.getElementById('callStatus');
+            if (statusElement) {
+                statusElement.textContent = `Call Status: ${status}`;
+                statusElement.className = `status ${status === 'connected' ? 'connected' : 'info'}`;
+                statusElement.classList.remove('hidden');
+            }
+        }
+
+        // Device Management Functions
+        async function loadDevices() {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const audioInputSelect = document.getElementById('audioInput');
+                const audioOutputSelect = document.getElementById('audioOutput');
+                
+                // Clear existing options
+                audioInputSelect.innerHTML = '<option value="">Select Microphone</option>';
+                audioOutputSelect.innerHTML = '<option value="">Select Speaker</option>';
+                
+                devices.forEach(device => {
+                    const option = document.createElement('option');
+                    option.value = device.deviceId;
+                    option.textContent = device.label || `${device.kind} ${device.deviceId.substring(0, 8)}`;
+                    
+                    if (device.kind === 'audioinput') {
+                        audioInputSelect.appendChild(option);
+                    } else if (device.kind === 'audiooutput') {
+                        audioOutputSelect.appendChild(option);
+                    }
+                });
+                
+                showNotification('🎧 Devices loaded successfully', 'success');
+                logMessage('Available devices loaded');
+            } catch (error) {
+                showNotification('❌ Failed to load devices: ' + error.message, 'error');
+                logMessage('Failed to load devices: ' + error.message);
+            }
+        }
+
+        async function updateAudioInput() {
+            const deviceId = document.getElementById('audioInput').value;
+            if (deviceId && localStream) {
+                try {
+                    // Stop existing tracks
+                    localStream.getTracks().forEach(track => track.stop());
+                    
+                    // Get new stream with selected device
+                    const constraints = {
+                        audio: {
+                            deviceId: { exact: deviceId },
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true
+                        },
+                        video: false
+                    };
+                    
+                    localStream = await navigator.mediaDevices.getUserMedia(constraints);
+                    
+                    // Update peer connection if active
+                    if (peerConnection) {
+                        const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'audio');
+                        if (sender) {
+                            await sender.replaceTrack(localStream.getAudioTracks()[0]);
+                        }
+                    }
+                    
+                    showNotification('🎤 Microphone updated', 'success');
+                    logMessage('Audio input device updated');
+                } catch (error) {
+                    showNotification('❌ Failed to update microphone: ' + error.message, 'error');
+                    logMessage('Failed to update audio input: ' + error.message);
+                }
+            }
+        }
+
+        async function updateAudioOutput() {
+            const deviceId = document.getElementById('audioOutput').value;
+            const remoteAudio = document.getElementById('remoteAudio');
+            
+            if (deviceId && remoteAudio && typeof remoteAudio.setSinkId === 'function') {
+                try {
+                    await remoteAudio.setSinkId(deviceId);
+                    showNotification('🔊 Speaker updated', 'success');
+                    logMessage('Audio output device updated');
+                } catch (error) {
+                    showNotification('❌ Failed to update speaker: ' + error.message, 'error');
+                    logMessage('Failed to update audio output: ' + error.message);
+                }
+            }
+        }
+
+        function updateVolume() {
+            const volume = document.getElementById('volumeSlider').value / 100;
+            const remoteAudio = document.getElementById('remoteAudio');
+            
+            if (remoteAudio) {
+                remoteAudio.volume = volume;
+                logMessage(`Volume set to ${Math.round(volume * 100)}%`);
+            }
+        }
+
+        // Load devices on page load
+        window.addEventListener('load', function() {
+            loadDevices();
+        });
+
+        // TURN Server Configuration Functions
+        function updateTurnConfig() {
+            const turnServer = document.getElementById('turnServer').value;
+            const turnUsername = document.getElementById('turnUsername').value;
+            const turnPassword = document.getElementById('turnPassword').value;
+            const stunServer = document.getElementById('stunServer').value;
+            
+            // Update global RTC configuration
+            rtcConfiguration.iceServers = [
+                {
+                    urls: stunServer || 'stun:stun.l.google.com:19302'
+                }
+            ];
+            
+            if (turnServer && turnUsername && turnPassword) {
+                rtcConfiguration.iceServers.push({
+                    urls: turnServer,
+                    username: turnUsername,
+                    credential: turnPassword
+                });
+            }
+            
+            showNotification('🌐 TURN configuration updated', 'success');
+            logMessage('TURN configuration updated: ' + JSON.stringify(rtcConfiguration.iceServers));
+        }
+
+        async function testTurnConnection() {
+            showNotification('🧪 Testing TURN connection...', 'info');
+            
+            try {
+                // Create a test peer connection with current configuration
+                const testPc = new RTCPeerConnection(rtcConfiguration);
+                
+                // Create a test data channel
+                const testChannel = testPc.createDataChannel('test');
+                
+                // Listen for ICE candidates
+                let candidateCount = 0;
+                let hasRelayCandidate = false;
+                
+                testPc.onicecandidate = (event) => {
+                    if (event.candidate) {
+                        candidateCount++;
+                        if (event.candidate.candidate.includes('typ relay')) {
+                            hasRelayCandidate = true;
+                        }
+                        logMessage(`ICE candidate ${candidateCount}: ${event.candidate.candidate}`);
+                    }
+                };
+                
+                testPc.onicegatheringstatechange = () => {
+                    logMessage('ICE gathering state: ' + testPc.iceGatheringState);
+                    
+                    if (testPc.iceGatheringState === 'complete') {
+                        let message = `🧪 TURN test complete: ${candidateCount} candidates found`;
+                        if (hasRelayCandidate) {
+                            message += ' (TURN relay candidates found ✅)';
+                            showNotification(message, 'success');
+                        } else {
+                            message += ' (No TURN relay candidates found ❌)';
+                            showNotification(message, 'error');
+                        }
+                        logMessage(message);
+                        
+                        // Clean up
+                        testPc.close();
+                    }
+                };
+                
+                // Create offer to start ICE gathering
+                const offer = await testPc.createOffer();
+                await testPc.setLocalDescription(offer);
+                
+                // Timeout after 10 seconds
+                setTimeout(() => {
+                    if (testPc.iceGatheringState !== 'complete') {
+                        showNotification('⏰ TURN test timeout - check configuration', 'error');
+                        testPc.close();
+                    }
+                }, 10000);
+                
+            } catch (error) {
+                showNotification('❌ TURN test failed: ' + error.message, 'error');
+                logMessage('TURN test failed: ' + error.message);
+            }
+        }
+
+        // Display Functions
+        function displayActiveCalls(calls) {
+            const displayElement = document.getElementById('activeCallsDisplay');
+            
+            if (calls.length === 0) {
+                displayElement.innerHTML = '<p>No active calls</p>';
+                return;
+            }
+
+            let html = '';
+            calls.forEach(call => {
+                html += `
+                    <div class="call-item active">
+                        <h4>Call Session: ${call.callSessionId}</h4>
+                        <p><strong>Caller:</strong> ${call.callerId}</p>
+                        <p><strong>Callee:</strong> ${call.calleeId}</p>
+                        <p><strong>Type:</strong> ${call.callType}</p>
+                        <p><strong>Status:</strong> ${call.status}</p>
+                        <p><strong>Start Time:</strong> ${call.startTime}</p>
+                        <button onclick="endCall('${call.callSessionId}')" class="danger">End Call</button>
+                    </div>
+                `;
+            });
+            
+            displayElement.innerHTML = html;
+        }
+
+        async function endCall(callSessionId) {
+            const requestBody = {
+                callSessionId: callSessionId,
+                action: 'ENDED'
+            };
+
+            await makeApiCall('/v1/webrtc/call/action', 'POST', requestBody);
+            setTimeout(getActiveCalls, 1000); // Refresh active calls
+        }
+
+        // Notification Functions
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = 'notification';
+            notification.textContent = message;
+            
+            if (type === 'error') {
+                notification.style.background = '#ff416c';
+            } else if (type === 'success') {
+                notification.style.background = '#56ab2f';
+            }
+
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                document.body.removeChild(notification);
+            }, 3000);
+        }
+
+        // Call Notification Handlers
+        function handleCallNotification(notification) {
+            if (notification.type === 'CALL_INVITATION') {
+                showIncomingCall(notification);
+            } else if (notification.type === 'CALL_STATUS_UPDATE') {
+                showNotification(`Call ${notification.status}: ${notification.callSessionId}`, 'info');
+                if (notification.status === 'ENDED' || notification.status === 'REJECTED') {
+                    hideIncomingCall();
+                }
+            }
+        }
+
+        function handleSignalingMessage(message) {
+            showNotification(`Signaling ${message.signalingType} received from ${message.senderId}`, 'info');
+            
+            // Handle WebRTC signaling
+            if (message.signalingType === 'OFFER') {
+                try {
+                    const offer = JSON.parse(message.payload);
+                    handleRemoteOffer(offer);
+                } catch (error) {
+                    logMessage('Failed to parse offer: ' + error.message);
+                }
+            } else if (message.signalingType === 'ANSWER') {
+                try {
+                    const answer = JSON.parse(message.payload);
+                    handleRemoteAnswer(answer);
+                } catch (error) {
+                    logMessage('Failed to parse answer: ' + error.message);
+                }
+            } else if (message.signalingType === 'ICE_CANDIDATE') {
+                try {
+                    const candidate = JSON.parse(message.payload);
+                    handleRemoteIceCandidate(candidate);
+                } catch (error) {
+                    logMessage('Failed to parse ICE candidate: ' + error.message);
+                }
+            }
+            
+            // Auto-add to unprocessed list
+            if (!unprocessedMessageIds.includes(message.id)) {
+                unprocessedMessageIds.push(message.id);
+            }
+        }
+
+        let callTimer = null;
+        let callDuration = 0;
+
+        function showIncomingCall(notification) {
+            currentIncomingCall = notification;
+            
+            // Update caller information
+            const callerName = getCallerDisplayName(notification.callerId);
+            document.getElementById('callerNameDisplay').textContent = callerName;
+            document.getElementById('callerIdDisplay').textContent = notification.callerId;
+            
+            // Update call type badge
+            const callTypeBadge = document.getElementById('callTypeBadge');
+            callTypeBadge.textContent = notification.callType === 'VIDEO' ? '📹 VIDEO CALL' : '📞 VOICE CALL';
+            
+            // Update caller avatar
+            const callerAvatar = document.getElementById('callerAvatar');
+            callerAvatar.textContent = getCallerAvatar(notification.callerId);
+            
+            // Start call timer
+            startCallTimer();
+            
+            // Show the modal
+            document.getElementById('incomingCallModal').classList.remove('hidden');
+            
+            // Play incoming call sound
+            playIncomingCallSound();
+            
+            // Show notification
+            showNotification('📞 Incoming ' + notification.callType.toLowerCase() + ' call from ' + callerName, 'info');
+            
+            // Add vibration for mobile devices
+            if (navigator.vibrate) {
+                navigator.vibrate([500, 200, 500, 200, 500]);
+            }
+        }
+
+        function hideIncomingCall() {
+            document.getElementById('incomingCallModal').classList.add('hidden');
+            stopIncomingCallSound();
+            stopCallTimer();
+            currentIncomingCall = null;
+        }
+
+        function showCallStatus(message, duration = 2000) {
+            const overlay = document.getElementById('callStatusOverlay');
+            const messageElement = document.getElementById('callStatusMessage');
+            
+            messageElement.textContent = message;
+            overlay.classList.remove('hidden');
+            
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+            }, duration);
+        }
+
+        async function acceptIncomingCall() {
+            if (!currentIncomingCall) return;
+
+            showCallStatus('📞 Accepting call...', 1500);
+            stopIncomingCallSound();
+
+            try {
+                await acceptWebRTCCall(currentIncomingCall.callSessionId);
+                hideIncomingCall();
+            } catch (error) {
+                showCallStatus('❌ Failed to accept call', 2000);
+                showNotification('Failed to accept call: ' + error.message, 'error');
+            }
+        }
+
+        async function rejectIncomingCall() {
+            if (!currentIncomingCall) return;
+
+            showCallStatus('❌ Declining call...', 1500);
+            stopIncomingCallSound();
+
+            const requestBody = {
+                callSessionId: currentIncomingCall.callSessionId,
+                action: 'REJECTED'
+            };
+
+            try {
+                await makeApiCall('/v1/webrtc/call/action', 'POST', requestBody);
+                hideIncomingCall();
+                showNotification('📵 Call declined', 'info');
+            } catch (error) {
+                showCallStatus('❌ Failed to decline call', 2000);
+                showNotification('Failed to decline call: ' + error.message, 'error');
+            }
+        }
+
+        function startCallTimer() {
+            callDuration = 0;
+            updateCallTimer();
+            callTimer = setInterval(() => {
+                callDuration++;
+                updateCallTimer();
+            }, 1000);
+        }
+
+        function stopCallTimer() {
+            if (callTimer) {
+                clearInterval(callTimer);
+                callTimer = null;
+            }
+            callDuration = 0;
+        }
+
+        function updateCallTimer() {
+            const minutes = Math.floor(callDuration / 60);
+            const seconds = callDuration % 60;
+            const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            document.getElementById('callTimer').textContent = timeString;
+        }
+
+        function getCallerDisplayName(callerId) {
+            // Try to get a friendly name for known users
+            const knownUsers = {
+                'alice-uuid': 'Alice Johnson',
+                'bob-uuid': 'Bob Smith',
+                'carol-uuid': 'Carol Brown'
+            };
+            
+            return knownUsers[callerId] || callerId.split('-')[0].toUpperCase() || 'Unknown Caller';
+        }
+
+        function getCallerAvatar(callerId) {
+            // Return different emojis based on caller ID
+            const avatars = ['👤', '👨', '👩', '🧑', '👱', '👶', '🧓', '👴', '👵'];
+            const hash = callerId.split('').reduce((a, b) => a + b.charCodeAt(0), 0);
+            return avatars[hash % avatars.length];
+        }
+
+        function playIncomingCallSound() {
+            const audio = document.getElementById('incomingCallSound');
+            if (audio) {
+                audio.currentTime = 0;
+                audio.play().catch(e => {
+                    console.log('Could not play incoming call sound:', e);
+                });
+            }
+        }
+
+        function stopIncomingCallSound() {
+            const audio = document.getElementById('incomingCallSound');
+            if (audio) {
+                audio.pause();
+                audio.currentTime = 0;
+            }
+        }
+
+        // Test functions for incoming call interface
+        function testIncomingCallInterface() {
+            const testNotification = {
+                callerId: 'alice-uuid',
+                callType: 'VOICE',
+                callSessionId: 'test-session-123',
+                type: 'CALL_INVITATION'
+            };
+            
+            showIncomingCall(testNotification);
+            showNotification('📱 Test incoming call interface activated', 'info');
+        }
+
+        function testVideoCallInterface() {
+            const testNotification = {
+                callerId: 'bob-uuid',
+                callType: 'VIDEO',
+                callSessionId: 'test-video-session-456',
+                type: 'CALL_INVITATION'
+            };
+            
+            showIncomingCall(testNotification);
+            showNotification('📹 Test video call interface activated', 'info');
+        }
+
+        function testCallStatusOverlay() {
+            const messages = [
+                '📞 Connecting...',
+                '🔄 Establishing connection...',
+                '✅ Call connected successfully',
+                '❌ Call failed to connect',
+                '📵 Call ended'
+            ];
+            
+            let index = 0;
+            const showNextMessage = () => {
+                if (index < messages.length) {
+                    showCallStatus(messages[index], 1500);
+                    index++;
+                    setTimeout(showNextMessage, 2000);
+                }
+            };
+            
+            showNextMessage();
+            showNotification('🧪 Testing call status overlay sequence', 'info');
+        }
+
+        // Auto-refresh active calls every 30 seconds
+        setInterval(() => {
+            if (stompClient && stompClient.connected) {
+                getActiveCalls();
+            }
+        }, 30000);
+
+        // Generate sample UUIDs for testing
+        function generateSampleUUID() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // Add sample UUIDs button
+        function addSampleData() {
+            if (!document.getElementById('userId').value) {
+                document.getElementById('userId').value = generateSampleUUID();
+            }
+            if (!document.getElementById('calleeId').value) {
+                document.getElementById('calleeId').value = generateSampleUUID();
+            }
+            if (!document.getElementById('receiverId').value) {
+                document.getElementById('receiverId').value = generateSampleUUID();
+            }
+        }
+
+        // Add button for sample data
+        window.addEventListener('load', function() {
+            const section = document.querySelector('.section');
+            const button = document.createElement('button');
+            button.textContent = 'Fill Sample UUIDs';
+            button.onclick = addSampleData;
+            button.style.marginLeft = '10px';
+            section.querySelector('.form-row:first-child').appendChild(document.createElement('div')).appendChild(button);
+        });
+
+        // Additional helper functions
+        function clearTestResults() {
+            if (window.webrtcTester) {
+                window.webrtcTester.testResults = [];
+                showNotification('Test results cleared', 'info');
+            }
+        }
+
+        function showProgress(text, percentage) {
+            const progressElement = document.getElementById('testProgress');
+            const progressText = document.getElementById('progressText');
+            const progressBar = document.getElementById('progress');
+            
+            progressElement.classList.remove('hidden');
+            progressText.textContent = text;
+            progressBar.style.width = percentage + '%';
+            
+            if (percentage >= 100) {
+                setTimeout(() => {
+                    progressElement.classList.add('hidden');
+                }, 2000);
+            }
+        }
+    </script>
+</body>
+</html> 
+</html> 
