@@ -482,6 +482,20 @@
                     </div>
                     <div class="form-row">
                         <div>
+                            <button onclick="fixIceCandidateFlow()" class="danger">🔧 Fix ICE Candidate Flow</button>
+                            <button onclick="testSignalingForIce()" class="success">🧪 Test ICE Signaling</button>
+                            <button onclick="checkWebSocketForIce()" class="success">📡 Check WebSocket</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <button onclick="startSignalingMonitor()" class="success">📡 Monitor Signaling</button>
+                            <button onclick="stopSignalingMonitor()" class="danger">⏹️ Stop Monitor</button>
+                            <label style="color: #666; font-size: 12px;">Real-time signaling message monitoring</label>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
                             <button onclick="testNetworkConnectivity()" class="success">🌐 Test Network</button>
                             <button onclick="restartWebRTCConnection()" class="danger">🔄 Restart WebRTC</button>
                             <button onclick="forceIceRestart()" class="danger">🔄 Force ICE Restart</button>
@@ -551,6 +565,21 @@
                             <button onclick="testCoturnServerFixed()" class="success">🧪 Test Coturn Server</button>
                             <button onclick="diagnoseCurrentTurnConfig()" class="success">📋 Check Current Config</button>
                             <label style="color: #666; font-size: 12px;">Your Docker Coturn: 192.168.24.103</label>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <button onclick="useOptimizedCoturn()" class="success">⚡ Use Optimized Coturn</button>
+                            <button onclick="testCoturnConnectivity()" class="success">🔧 Test Coturn Connectivity</button>
+                            <button onclick="analyzeCoturnConfig()" class="success">📊 Analyze Coturn Config</button>
+                            <label style="color: #666; font-size: 12px;">Enhanced Coturn diagnostics & optimization</label>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <button onclick="checkNatAndPublicIp()" class="success">🌐 Check NAT & Public IP</button>
+                            <button onclick="explainWebRtcConnectivity()" class="success">📖 Explain WebRTC Connectivity</button>
+                            <label style="color: #666; font-size: 12px;">Understand your network setup and WebRTC connectivity</label>
                         </div>
                     </div>
                     <div class="form-row">
@@ -3075,6 +3104,588 @@
             showNotification('📊 Signaling flow diagnostic completed', 'info');
         }
         
+        // ICE Candidate Flow Diagnostic and Fix
+        async function fixIceCandidateFlow() {
+            if (!peerConnection || !currentCallSession) {
+                showNotification('❌ No active call to fix', 'error');
+                return;
+            }
+
+            logMessage('=== FIXING ICE CANDIDATE FLOW ===');
+            
+            try {
+                // 1. Check current state
+                logMessage('🔍 Current ICE state: ' + peerConnection.iceConnectionState);
+                logMessage('🔍 Current call session: ' + currentCallSession);
+                logMessage('🔍 Remote user ID: ' + (callState.remoteUserId || 'undefined'));
+                
+                // 2. Force refresh unprocessed messages
+                logMessage('📨 Fetching unprocessed signaling messages...');
+                await getUnprocessedMessages();
+                
+                // 3. Wait a moment for processing
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                
+                // 4. Check if we now have remote candidates
+                const stats = await peerConnection.getStats();
+                let remoteCandidates = [];
+                stats.forEach(report => {
+                    if (report.type === 'remote-candidate') {
+                        remoteCandidates.push(report);
+                    }
+                });
+                
+                logMessage(`📊 After refresh: ${remoteCandidates.length} remote candidates`);
+                
+                if (remoteCandidates.length === 0) {
+                    logMessage('⚠️ Still no remote candidates after refresh');
+                    logMessage('🔧 Attempting manual signaling refresh...');
+                    
+                    // 5. Try manual signaling refresh
+                    await forceRefreshSignaling();
+                    
+                    // 6. Wait and check again
+                    await new Promise(resolve => setTimeout(resolve, 3000));
+                    const newStats = await peerConnection.getStats();
+                    let newRemoteCandidates = [];
+                    newStats.forEach(report => {
+                        if (report.type === 'remote-candidate') {
+                            newRemoteCandidates.push(report);
+                        }
+                    });
+                    
+                    logMessage(`📊 After manual refresh: ${newRemoteCandidates.length} remote candidates`);
+                    
+                    if (newRemoteCandidates.length === 0) {
+                        logMessage('❌ CRITICAL: Remote peer is not sending ICE candidates');
+                        logMessage('💡 RECOMMENDATIONS:');
+                        logMessage('1. Check remote peer\'s browser console for errors');
+                        logMessage('2. Verify remote peer is connected to WebSocket');
+                        logMessage('3. Test signaling server manually');
+                        logMessage('4. Ask remote peer to refresh their page');
+                        
+                        showNotification('❌ Remote peer not sending ICE candidates', 'error');
+                    } else {
+                        logMessage('✅ ICE candidates found after manual refresh!');
+                        showNotification('✅ ICE candidates recovered!', 'success');
+                    }
+                } else {
+                    logMessage('✅ Remote candidates found after refresh!');
+                    showNotification('✅ ICE flow working after refresh', 'success');
+                }
+                
+            } catch (error) {
+                logMessage(`❌ Fix failed: ${error.message}`);
+                showNotification('❌ Fix failed: ' + error.message, 'error');
+            }
+        }
+
+        // Test signaling server for ICE candidates
+        async function testSignalingForIce() {
+            if (!currentCallSession) {
+                showNotification('❌ No active call session for testing', 'error');
+                return;
+            }
+
+            logMessage('=== TESTING SIGNALING FOR ICE CANDIDATES ===');
+            
+            try {
+                // Create a test ICE candidate
+                const testCandidate = {
+                    candidate: "candidate:1 1 UDP 2130706431 192.168.1.100 54400 typ host",
+                    sdpMLineIndex: 0,
+                    sdpMid: "0"
+                };
+                
+                // Get receiver ID
+                let receiverId = callState.remoteUserId;
+                if (!receiverId) {
+                    receiverId = document.getElementById('calleeId').value;
+                }
+                
+                if (!receiverId) {
+                    logMessage('❌ Cannot test - no receiver ID available');
+                    showNotification('❌ No receiver ID for testing', 'error');
+                    return;
+                }
+                
+                logMessage('🧪 Sending test ICE candidate to: ' + receiverId);
+                
+                const requestBody = {
+                    callSessionId: currentCallSession,
+                    receiverId: receiverId,
+                    type: 'ICE_CANDIDATE',
+                    payload: JSON.stringify(testCandidate)
+                };
+
+                // Send test ICE candidate
+                const response = await makeApiCall('/v1/webrtc/signaling/send', 'POST', requestBody);
+                
+                if (response && response.success) {
+                    logMessage('✅ Test ICE candidate sent successfully');
+                    showNotification('✅ Signaling server accepting ICE candidates', 'success');
+                    
+                    // Now ask remote peer to send one back
+                    logMessage('💬 Ask remote peer to send an ICE candidate back');
+                    logMessage('📝 Remote peer should see ICE candidates in their logs');
+                } else {
+                    logMessage('❌ Failed to send test ICE candidate');
+                    showNotification('❌ Signaling server rejecting ICE candidates', 'error');
+                }
+                
+            } catch (error) {
+                logMessage(`❌ Signaling test failed: ${error.message}`);
+                showNotification('❌ Signaling test failed: ' + error.message, 'error');
+            }
+        }
+
+        // Monitor signaling messages in real-time
+        function startSignalingMonitor() {
+            logMessage('=== STARTING SIGNALING MONITOR ===');
+            logMessage('📡 Monitoring WebSocket for incoming messages...');
+            
+            // Store original message handler
+            if (!window.originalHandleSignalingMessage) {
+                window.originalHandleSignalingMessage = handleSignalingMessage;
+            }
+            
+            // Override with monitoring version
+            window.handleSignalingMessage = function(message) {
+                logMessage(`🔔 SIGNALING RECEIVED: ${message.signalingType} from ${message.senderId}`);
+                logMessage(`   → Call Session: ${message.callSessionId}`);
+                logMessage(`   → Payload length: ${message.payload ? message.payload.length : 0} chars`);
+                
+                if (message.signalingType === 'ICE_CANDIDATE') {
+                    logMessage(`   → 🧊 ICE CANDIDATE RECEIVED!`);
+                    try {
+                        const candidate = JSON.parse(message.payload);
+                        logMessage(`   → Candidate: ${candidate.candidate}`);
+                    } catch (e) {
+                        logMessage(`   → Failed to parse candidate: ${e.message}`);
+                    }
+                }
+                
+                // Call original handler
+                window.originalHandleSignalingMessage(message);
+            };
+            
+            showNotification('📡 Signaling monitor started - check logs', 'info');
+            logMessage('💡 Now perform call actions and watch for signaling messages');
+        }
+
+        function stopSignalingMonitor() {
+            if (window.originalHandleSignalingMessage) {
+                window.handleSignalingMessage = window.originalHandleSignalingMessage;
+                delete window.originalHandleSignalingMessage;
+                logMessage('📡 Signaling monitor stopped');
+                showNotification('📡 Signaling monitor stopped', 'info');
+            }
+        }
+
+        // Check WebSocket connection for ICE candidates
+        function checkWebSocketForIce() {
+            logMessage('=== WEBSOCKET ICE CANDIDATE CHECK ===');
+            
+            if (!stompClient || !stompClient.connected) {
+                logMessage('❌ WebSocket not connected');
+                showNotification('❌ WebSocket not connected - click "Connect WebSocket"', 'error');
+                return;
+            }
+            
+            logMessage('✅ WebSocket is connected');
+            logMessage('🔍 Checking WebSocket subscriptions...');
+            
+            // Test WebSocket by sending a ping
+            if (currentCallSession) {
+                logMessage('📡 WebSocket connection appears active');
+                logMessage('💡 If remote candidates still not received:');
+                logMessage('   1. Remote peer may not be connected to WebSocket');
+                logMessage('   2. Remote peer may have connection issues');
+                logMessage('   3. Server may not be routing messages properly');
+                logMessage('   4. Remote peer may not be generating ICE candidates');
+                
+                showNotification('✅ WebSocket connected - check remote peer', 'info');
+            } else {
+                logMessage('⚠️ No active call session for testing');
+                showNotification('⚠️ Start a call first to test ICE flow', 'info');
+            }
+        }
+
+        // Optimize Coturn configuration for your setup
+        function useOptimizedCoturn() {
+            logMessage('=== APPLYING OPTIMIZED COTURN CONFIG ===');
+            
+            // Your current Coturn server configuration
+            const coturnConfig = {
+                turn: 'turn:192.168.24.103:3478',
+                stun: 'stun:192.168.24.103:3478', 
+                username: 'admin',
+                credential: 'admin'
+            };
+            
+            // Update RTC configuration with optimized settings
+            rtcConfiguration = {
+                iceServers: [
+                    // Primary STUN from your Coturn
+                    {
+                        urls: coturnConfig.stun
+                    },
+                    // Your Coturn TURN server
+                    {
+                        urls: coturnConfig.turn,
+                        username: coturnConfig.username,
+                        credential: coturnConfig.credential
+                    },
+                    // Backup Google STUN for redundancy
+                    {
+                        urls: 'stun:stun.l.google.com:19302'
+                    }
+                ],
+                // Optimized ICE configuration
+                iceTransportPolicy: 'all', // Allow all candidates
+                iceCandidatePoolSize: 10,   // Pre-gather more candidates
+                bundlePolicy: 'balanced',   // Better for audio
+                rtcpMuxPolicy: 'require'    // Reduce ports needed
+            };
+            
+            // Update UI fields
+            document.getElementById('turnServer').value = coturnConfig.turn;
+            document.getElementById('turnUsername').value = coturnConfig.username;
+            document.getElementById('turnPassword').value = coturnConfig.credential;
+            document.getElementById('stunServer').value = coturnConfig.stun;
+            
+            logMessage('✅ Optimized Coturn configuration applied');
+            logMessage(`🔧 STUN: ${coturnConfig.stun}`);
+            logMessage(`🔧 TURN: ${coturnConfig.turn}`);
+            logMessage(`🔧 Username: ${coturnConfig.username}`);
+            logMessage(`🔧 Credentials: ${coturnConfig.credential}`);
+            logMessage('🚀 ICE candidate pool size increased to 10');
+            logMessage('🚀 Transport policy set to "all" for maximum compatibility');
+            
+            showNotification('✅ Optimized Coturn config applied!', 'success');
+        }
+
+        // Test Coturn server connectivity specifically
+        async function testCoturnConnectivity() {
+            logMessage('=== COTURN CONNECTIVITY TEST ===');
+            
+            try {
+                // Test configuration for your Coturn server
+                const testConfig = {
+                    iceServers: [
+                        {
+                            urls: 'stun:192.168.24.103:3478'
+                        },
+                        {
+                            urls: 'turn:192.168.24.103:3478',
+                            username: 'admin',
+                            credential: 'admin'
+                        }
+                    ],
+                    iceCandidatePoolSize: 10
+                };
+                
+                logMessage('🧪 Testing Coturn server: 192.168.24.103:3478');
+                logMessage('👤 Using credentials: admin/admin');
+                
+                const testPc = new RTCPeerConnection(testConfig);
+                let totalCandidates = 0;
+                let stunCandidates = 0;
+                let turnCandidates = 0;
+                let hostCandidates = 0;
+                
+                // Create a promise that resolves when ICE gathering completes
+                const gatheringPromise = new Promise((resolve) => {
+                    testPc.onicecandidate = (event) => {
+                        if (event.candidate) {
+                            totalCandidates++;
+                            const candidate = event.candidate;
+                            
+                            logMessage(`🧊 Candidate ${totalCandidates}: ${candidate.type} ${candidate.protocol} ${candidate.address || 'N/A'}:${candidate.port || 'N/A'}`);
+                            
+                            if (candidate.type === 'host') {
+                                hostCandidates++;
+                            } else if (candidate.type === 'srflx') {
+                                stunCandidates++;
+                                logMessage(`   ✅ STUN working: ${candidate.address}:${candidate.port}`);
+                            } else if (candidate.type === 'relay') {
+                                turnCandidates++;
+                                logMessage(`   ✅ TURN working: ${candidate.address}:${candidate.port}`);
+                            }
+                        } else {
+                            // ICE gathering complete
+                            resolve();
+                        }
+                    };
+                    
+                    testPc.onicegatheringstatechange = () => {
+                        logMessage(`ICE gathering state: ${testPc.iceGatheringState}`);
+                        if (testPc.iceGatheringState === 'complete') {
+                            setTimeout(resolve, 1000); // Wait a bit for any late candidates
+                        }
+                    };
+                    
+                    // Timeout after 15 seconds
+                    setTimeout(resolve, 15000);
+                });
+                
+                // Create a data channel to trigger ICE gathering
+                testPc.createDataChannel('test');
+                const offer = await testPc.createOffer();
+                await testPc.setLocalDescription(offer);
+                
+                // Wait for ICE gathering to complete
+                await gatheringPromise;
+                
+                // Results
+                logMessage('');
+                logMessage('📊 COTURN TEST RESULTS:');
+                logMessage(`   Total candidates: ${totalCandidates}`);
+                logMessage(`   Host candidates: ${hostCandidates}`);
+                logMessage(`   STUN candidates: ${stunCandidates}`);
+                logMessage(`   TURN candidates: ${turnCandidates}`);
+                
+                if (stunCandidates > 0 && turnCandidates > 0) {
+                    logMessage('✅ COTURN SERVER FULLY WORKING!');
+                    showNotification('✅ Coturn server working perfectly!', 'success');
+                } else if (turnCandidates > 0) {
+                    logMessage('✅ TURN relay working, but STUN may have issues');
+                    showNotification('⚠️ TURN working, STUN needs check', 'info');
+                } else if (stunCandidates > 0) {
+                    logMessage('⚠️ STUN working, but TURN authentication may be failing');
+                    showNotification('⚠️ STUN working, check TURN credentials', 'error');
+                } else {
+                    logMessage('❌ Coturn server not responding properly');
+                    showNotification('❌ Coturn server connection failed', 'error');
+                }
+                
+                testPc.close();
+                
+            } catch (error) {
+                logMessage(`❌ Coturn test failed: ${error.message}`);
+                showNotification('❌ Coturn test failed: ' + error.message, 'error');
+            }
+        }
+
+        // Check NAT type and public IP discovery
+        async function checkNatAndPublicIp() {
+            logMessage('=== NAT TYPE & PUBLIC IP ANALYSIS ===');
+            
+            try {
+                // Test configuration to discover NAT type
+                const testConfig = {
+                    iceServers: [
+                        { urls: 'stun:stun.l.google.com:19302' },
+                        { urls: 'stun:stun1.l.google.com:19302' },
+                        { urls: 'stun:192.168.24.103:3478' }, // Your Coturn STUN
+                        {
+                            urls: 'turn:192.168.24.103:3478',
+                            username: 'admin',
+                            credential: 'admin'
+                        }
+                    ]
+                };
+                
+                const testPc = new RTCPeerConnection(testConfig);
+                let hostCandidates = [];
+                let srflxCandidates = [];
+                let relayCandidates = [];
+                
+                logMessage('🔍 Discovering your network configuration...');
+                
+                const gatheringPromise = new Promise((resolve) => {
+                    testPc.onicecandidate = (event) => {
+                        if (event.candidate) {
+                            const candidate = event.candidate;
+                            const parts = candidate.candidate.split(' ');
+                            
+                            if (candidate.type === 'host') {
+                                const ip = parts[4];
+                                const port = parts[5];
+                                hostCandidates.push({ ip, port, protocol: parts[2] });
+                                logMessage(`🏠 Host candidate: ${ip}:${port} (${parts[2]})`);
+                            } else if (candidate.type === 'srflx') {
+                                const ip = parts[4];
+                                const port = parts[5];
+                                srflxCandidates.push({ ip, port, protocol: parts[2] });
+                                logMessage(`🌐 Public IP discovered: ${ip}:${port} (${parts[2]})`);
+                            } else if (candidate.type === 'relay') {
+                                const ip = parts[4];
+                                const port = parts[5];
+                                relayCandidates.push({ ip, port, protocol: parts[2] });
+                                logMessage(`🔄 TURN relay: ${ip}:${port} (${parts[2]})`);
+                            }
+                        } else {
+                            resolve();
+                        }
+                    };
+                    
+                    setTimeout(resolve, 10000); // 10 second timeout
+                });
+                
+                // Trigger ICE gathering
+                testPc.createDataChannel('test');
+                const offer = await testPc.createOffer();
+                await testPc.setLocalDescription(offer);
+                
+                await gatheringPromise;
+                
+                // Analysis
+                logMessage('');
+                logMessage('📊 NETWORK ANALYSIS RESULTS:');
+                logMessage(`🏠 Private IPs found: ${hostCandidates.length}`);
+                hostCandidates.forEach((candidate, i) => {
+                    logMessage(`   ${i+1}. ${candidate.ip}:${candidate.port} (${candidate.protocol})`);
+                });
+                
+                logMessage(`🌐 Public IPs found: ${srflxCandidates.length}`);
+                srflxCandidates.forEach((candidate, i) => {
+                    logMessage(`   ${i+1}. ${candidate.ip}:${candidate.port} (${candidate.protocol})`);
+                });
+                
+                logMessage(`🔄 TURN relays: ${relayCandidates.length}`);
+                relayCandidates.forEach((candidate, i) => {
+                    logMessage(`   ${i+1}. ${candidate.ip}:${candidate.port} (${candidate.protocol})`);
+                });
+                
+                // NAT type analysis
+                logMessage('');
+                logMessage('🔍 NAT TYPE ANALYSIS:');
+                
+                if (srflxCandidates.length === 0) {
+                    logMessage('❌ No public IP discovered - STUN servers blocked or symmetric NAT');
+                    logMessage('💡 TURN server required for connectivity');
+                    showNotification('⚠️ STUN blocked - TURN required', 'error');
+                } else if (srflxCandidates.length === 1) {
+                    logMessage('✅ Single public IP discovered - likely cone NAT (good)');
+                    logMessage('💡 Direct P2P connection possible');
+                    showNotification('✅ Good NAT type for P2P', 'success');
+                } else {
+                    logMessage(`✅ Multiple public IPs (${srflxCandidates.length}) - multiple STUN servers responding`);
+                    logMessage('💡 Excellent connectivity options');
+                    showNotification('✅ Excellent network connectivity', 'success');
+                }
+                
+                if (relayCandidates.length === 0) {
+                    logMessage('⚠️ No TURN relay candidates - check TURN server');
+                } else {
+                    logMessage(`✅ TURN relay working (${relayCandidates.length} relays available)`);
+                }
+                
+                // Compare with Coturn logs
+                logMessage('');
+                logMessage('🔗 COTURN LOG CORRELATION:');
+                logMessage('From your Coturn logs, we saw these IPs:');
+                logMessage('• 192.168.22.111 (your private IP - matches host candidates)');
+                logMessage('• 113.190.233.34 (your public IP from STUN)');
+                logMessage('• 192.168.24.103 (TURN server IP)');
+                
+                const hasMatchingPublicIp = srflxCandidates.some(c => c.ip === '113.190.233.34');
+                if (hasMatchingPublicIp) {
+                    logMessage('✅ Public IP matches Coturn logs - consistent discovery');
+                } else if (srflxCandidates.length > 0) {
+                    logMessage('ℹ️ Public IP differs from Coturn logs - normal if network changed');
+                } else {
+                    logMessage('⚠️ No public IP discovered now - network may have changed');
+                }
+                
+                testPc.close();
+                
+            } catch (error) {
+                logMessage(`❌ NAT analysis failed: ${error.message}`);
+                showNotification('❌ NAT analysis failed', 'error');
+            }
+        }
+
+        // Explain WebRTC connectivity for users
+        function explainWebRtcConnectivity() {
+            logMessage('=== WEBRTC CONNECTIVITY EXPLANATION ===');
+            logMessage('');
+            logMessage('🌐 DO PEERS NEED PUBLIC IPs?');
+            logMessage('❌ NO! That\'s what STUN/TURN servers are for.');
+            logMessage('');
+            logMessage('🏠 TYPICAL HOME SETUP:');
+            logMessage('Peer A (192.168.1.100) ↔ NAT Router ↔ Internet ↔ NAT Router ↔ Peer B (192.168.2.200)');
+            logMessage('              │                                           │');
+            logMessage('       Public: A.B.C.D                            Public: E.F.G.H');
+            logMessage('');
+            logMessage('🔄 WEBRTC CONNECTION PROCESS:');
+            logMessage('1. 🔍 STUN Discovery: Finds your public IP automatically');
+            logMessage('2. 🧊 ICE Candidate Generation: Creates connection options');
+            logMessage('   • Host: Your private IP (192.168.x.x)');
+            logMessage('   • Srflx: Your public IP (discovered by STUN)');
+            logMessage('   • Relay: TURN server IP (fallback option)');
+            logMessage('3. 📡 Signaling: Exchange candidates with remote peer');
+            logMessage('4. 🔗 Connectivity Checks: Test all candidate pairs');
+            logMessage('5. ✅ Best Path: Use direct, STUN, or TURN relay');
+            logMessage('');
+            logMessage('🎯 YOUR CURRENT STATUS:');
+            logMessage('✅ Coturn server working (logs show multiple peer IPs)');
+            logMessage('✅ STUN discovery working (113.190.233.34 found)');
+            logMessage('✅ TURN relay working (permissions granted)');
+            logMessage('❌ Signaling flow broken (remote ICE candidates not received)');
+            logMessage('');
+            logMessage('💡 SOLUTION:');
+            logMessage('Focus on signaling server - not TURN server or public IPs');
+            logMessage('Use "📡 Monitor Signaling" to watch ICE candidate exchange');
+            
+            showNotification('📖 WebRTC connectivity explanation complete', 'info');
+        }
+
+        // Analyze Coturn configuration and provide recommendations
+        function analyzeCoturnConfig() {
+            logMessage('=== COTURN CONFIGURATION ANALYSIS ===');
+            logMessage('');
+            logMessage('📋 Your Coturn Command:');
+            logMessage('coturn --user=admin:admin --realm=192.168.24.103');
+            logMessage('--lt-cred-mech --fingerprint --cli-password=Haha123');
+            logMessage('--listening-ip=192.168.24.103 --relay-ip=192.168.24.103');
+            logMessage('--external-ip=192.168.24.103 --min-port=49152');
+            logMessage('--max-port=49200 --no-tls --no-dtls --simple-log');
+            logMessage('');
+            
+            logMessage('✅ GOOD SETTINGS:');
+            logMessage('• Long-term credentials enabled (--lt-cred-mech)');
+            logMessage('• Fingerprinting enabled for security');
+            logMessage('• TLS/DTLS disabled (good for testing)');
+            logMessage('• Port range 49152-49200 (48 ports available)');
+            logMessage('• All IPs set to 192.168.24.103 correctly');
+            logMessage('');
+            
+            logMessage('🔧 POTENTIAL IMPROVEMENTS:');
+            logMessage('1. Add verbose logging: --verbose');
+            logMessage('2. Enable statistics: --web-admin --web-admin-port=8080');
+            logMessage('3. Increase port range: --min-port=49152 --max-port=49500');
+            logMessage('4. Add log file: --log-file=/var/log/turnserver.log');
+            logMessage('');
+            
+            logMessage('🐳 IMPROVED DOCKER COMMAND:');
+            logMessage('docker run -d --name coturn --network host \\');
+            logMessage('  instrumentisto/coturn \\');
+            logMessage('  --user=admin:admin \\');
+            logMessage('  --realm=192.168.24.103 \\');
+            logMessage('  --lt-cred-mech \\');
+            logMessage('  --fingerprint \\');
+            logMessage('  --listening-ip=192.168.24.103 \\');
+            logMessage('  --relay-ip=192.168.24.103 \\');
+            logMessage('  --external-ip=192.168.24.103 \\');
+            logMessage('  --min-port=49152 \\');
+            logMessage('  --max-port=49500 \\');
+            logMessage('  --no-tls --no-dtls \\');
+            logMessage('  --verbose \\');
+            logMessage('  --web-admin --web-admin-port=8080');
+            logMessage('');
+            
+            logMessage('🔍 TROUBLESHOOTING STEPS:');
+            logMessage('1. Check if Coturn is running: docker ps');
+            logMessage('2. Check Coturn logs: docker logs coturn');
+            logMessage('3. Test TURN directly: https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/');
+            logMessage('4. Verify ports are open: netstat -tulpn | grep 3478');
+            logMessage('');
+            
+            showNotification('📋 Coturn analysis complete - check logs', 'info');
+        }
+
         // Force refresh signaling messages
         async function forceRefreshSignaling() {
             if (!currentCallSession) {

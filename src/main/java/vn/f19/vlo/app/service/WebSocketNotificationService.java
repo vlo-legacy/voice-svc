@@ -25,14 +25,14 @@ public class WebSocketNotificationService {
                 callSession.getId(), callSession.getCalleeId());
         
         try {
-            Map<String, Object> notification = new HashMap<>();
-            notification.put("type", "CALL_INVITATION");
-            notification.put("callSessionId", callSession.getId());
-            notification.put("callerId", callSession.getCallerId());
-            notification.put("callType", callSession.getCallType());
-            notification.put("status", callSession.getStatus());
-            notification.put("timestamp", callSession.getStartTime());
-            
+        Map<String, Object> notification = new HashMap<>();
+        notification.put("type", "CALL_INVITATION");
+        notification.put("callSessionId", callSession.getId());
+        notification.put("callerId", callSession.getCallerId());
+        notification.put("callType", callSession.getCallType());
+        notification.put("status", callSession.getStatus());
+        notification.put("timestamp", callSession.getStartTime());
+        
             // Include session description (SDP offer) for WebRTC
             if (callSession.getSessionDescription() != null && !callSession.getSessionDescription().isEmpty()) {
                 notification.put("sessionDescription", callSession.getSessionDescription());
@@ -46,7 +46,7 @@ public class WebSocketNotificationService {
             log.debug("Notification payload: {}", notification);
             
             messagingTemplate.convertAndSendToUser(userId, destination, notification);
-            
+        
             log.info("WebSocket call notification sent successfully to user: {}", callSession.getCalleeId());
         } catch (Exception e) {
             log.error("Failed to send WebSocket call notification for session: {} to user: {}. Error: {}", 
@@ -59,21 +59,21 @@ public class WebSocketNotificationService {
                 callSession.getId(), userId);
         
         try {
-            Map<String, Object> notification = new HashMap<>();
-            notification.put("type", "CALL_STATUS_UPDATE");
-            notification.put("callSessionId", callSession.getId());
-            notification.put("status", callSession.getStatus());
+        Map<String, Object> notification = new HashMap<>();
+        notification.put("type", "CALL_STATUS_UPDATE");
+        notification.put("callSessionId", callSession.getId());
+        notification.put("status", callSession.getStatus());
             notification.put("callerId", callSession.getCallerId());
             notification.put("calleeId", callSession.getCalleeId());
-            notification.put("timestamp", callSession.getEndTime() != null ? callSession.getEndTime() : callSession.getStartTime());
-            
+        notification.put("timestamp", callSession.getEndTime() != null ? callSession.getEndTime() : callSession.getStartTime());
+        
             String destination = "/queue/call-notifications";
             
             log.info("Sending status update to userId: {} at destination: {}", userId, destination);
             log.debug("Status update payload: {}", notification);
             
             messagingTemplate.convertAndSendToUser(userId.toString(), destination, notification);
-            
+        
             log.info("WebSocket call status update sent successfully to user: {}", userId);
         } catch (Exception e) {
             log.error("Failed to send WebSocket call status update for session: {} to user: {}. Error: {}", 
@@ -100,7 +100,7 @@ public class WebSocketNotificationService {
             
             log.info("Sending signaling message to userId: {} at destination: {}", userId, destination);
             log.debug("Signaling message payload: {}", notification);
-            
+        
             messagingTemplate.convertAndSendToUser(userId, destination, notification);
             
             log.info("WebSocket signaling message sent successfully to user: {}", message.getReceiverId());
