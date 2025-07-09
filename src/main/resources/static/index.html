@@ -469,6 +469,12 @@
                     </div>
                     <div class="form-row">
                         <div>
+                            <button onclick="diagnoseInboundAudio()" class="danger">🎧 Diagnose Inbound Audio</button>
+                            <label style="color: #666; font-size: 12px;">Click when "No inbound audio streams detected"</label>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
                             <button onclick="debugIceCandidates()" class="success">🧊 Debug ICE Candidates</button>
                             <button onclick="diagnoseSignalingFlow()" class="success">🔄 Debug Signaling Flow</button>
                             <button onclick="forceRefreshSignaling()" class="danger">📨 Refresh Signaling</button>
@@ -677,27 +683,7 @@
             </div>
 
             <!-- Advanced Testing -->
-                            <!-- Local Testing Section -->
-                <div class="section">
-                    <h2>🧪 Local Testing (Same IP)</h2>
-                    <div class="grid">
-                        <div>
-                            <h3>Quick Setup</h3>
-                            <button onclick="setupLocalTesting()" class="success">🚀 Setup Local Testing</button>
-                            <button onclick="setupAsCallee()" class="success">📞 Setup as Callee</button>
-                            <button onclick="openTestingTab()" class="success">🆕 Open Testing Tab</button>
-                            <label style="color: #666; font-size: 12px;">For testing on same machine/IP</label>
-                        </div>
-                        <div>
-                            <h3>Local Connectivity</h3>
-                            <button onclick="testLocalConnectivity()" class="success">🏠 Test Local Network</button>
-                            <button onclick="diagnoseSignalingFlow()" class="success">🔄 Debug Signaling</button>
-                            <button onclick="forceRefreshSignaling()" class="danger">📨 Refresh Messages</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="section">
+            <div class="section">
                 <h2>🧪 Advanced Testing</h2>
                 <div class="grid">
                     <div>
@@ -1876,6 +1862,198 @@
             showNotification('🐛 Audio streams logged to console', 'info');
         }
 
+        // Enhanced inbound audio diagnostics
+        async function diagnoseInboundAudio() {
+            if (!peerConnection) {
+                logMessage('❌ No peer connection available for diagnosis');
+                showNotification('No active call to diagnose', 'error');
+                return;
+            }
+
+            logMessage('=== INBOUND AUDIO DIAGNOSIS ===');
+            
+            try {
+                // 1. Check basic connection states
+                const connectionState = peerConnection.connectionState;
+                const iceState = peerConnection.iceConnectionState;
+                const signalingState = peerConnection.signalingState;
+                
+                logMessage(`🔗 Connection States:`);
+                logMessage(`  • Peer Connection: ${connectionState}`);
+                logMessage(`  • ICE Connection: ${iceState}`);
+                logMessage(`  • Signaling: ${signalingState}`);
+                
+                // 2. Check remote description and audio offer
+                if (!peerConnection.remoteDescription) {
+                    logMessage('❌ CRITICAL: No remote description set');
+                    logMessage('   → Remote peer has not sent their SDP offer/answer');
+                    logMessage('   → Check signaling flow and server logs');
+                    showNotification('❌ No remote SDP - signaling issue', 'error');
+                    return;
+                }
+                
+                const hasRemoteAudio = peerConnection.remoteDescription.sdp.includes('m=audio');
+                logMessage(`📋 Remote SDP: ${peerConnection.remoteDescription.type}, Audio=${hasRemoteAudio}`);
+                
+                if (!hasRemoteAudio) {
+                    logMessage('❌ CRITICAL: Remote SDP has no audio media line');
+                    logMessage('   → Remote peer did not offer audio');
+                    logMessage('   → Check remote peer\'s microphone and addTrack() calls');
+                    showNotification('❌ Remote peer not sending audio', 'error');
+                    return;
+                }
+                
+                // 3. Check receivers
+                const receivers = peerConnection.getReceivers();
+                const audioReceivers = receivers.filter(r => r.track && r.track.kind === 'audio');
+                
+                logMessage(`🎧 Receivers: ${receivers.length} total, ${audioReceivers.length} audio`);
+                
+                if (audioReceivers.length === 0) {
+                    logMessage('❌ CRITICAL: No audio receivers found');
+                    logMessage('   → ontrack event may not have fired');
+                    logMessage('   → Check if remote peer actually added audio tracks');
+                    
+                    // Check if remote streams exist
+                    const remoteStreams = peerConnection.getRemoteStreams ? peerConnection.getRemoteStreams() : [];
+                    logMessage(`   → Remote streams count: ${remoteStreams.length}`);
+                    
+                    showNotification('❌ No audio receivers - check remote peer', 'error');
+                    return;
+                }
+                
+                // 4. Check individual audio receivers
+                audioReceivers.forEach((receiver, index) => {
+                    const track = receiver.track;
+                    logMessage(`🎵 Audio Receiver ${index}:`);
+                    logMessage(`   → Track ID: ${track.id}`);
+                    logMessage(`   → Enabled: ${track.enabled}`);
+                    logMessage(`   → Ready State: ${track.readyState}`);
+                    logMessage(`   → Muted: ${track.muted}`);
+                    
+                    if (track.readyState === 'ended') {
+                        logMessage(`   ⚠️ Track has ended - remote peer may have stopped sending`);
+                    }
+                    if (track.muted) {
+                        logMessage(`   ⚠️ Track is muted - no audio data flowing`);
+                    }
+                });
+                
+                // 5. Check connection establishment
+                if (connectionState !== 'connected') {
+                    logMessage(`❌ ISSUE: Peer connection not established (${connectionState})`);
+                    logMessage('   → RTP packets cannot flow without established connection');
+                    
+                    if (iceState === 'failed') {
+                        logMessage('   → ICE connection failed - check TURN server');
+                        showNotification('❌ ICE failed - check TURN config', 'error');
+                    } else if (iceState === 'disconnected') {
+                        logMessage('   → ICE disconnected - network issues');
+                        showNotification('⚠️ Network disconnected', 'error');
+                    } else {
+                        logMessage('   → Still connecting...');
+                        showNotification('⏳ Still establishing connection', 'info');
+                    }
+                    return;
+                }
+                
+                // 6. Check RTC statistics for actual audio data
+                const stats = await peerConnection.getStats();
+                let inboundAudioReports = [];
+                let candidatePairs = [];
+                
+                stats.forEach(report => {
+                    if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+                        inboundAudioReports.push(report);
+                    }
+                    if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+                        candidatePairs.push(report);
+                    }
+                });
+                
+                logMessage(`📊 RTC Statistics:`);
+                logMessage(`   → Inbound audio reports: ${inboundAudioReports.length}`);
+                logMessage(`   → Successful candidate pairs: ${candidatePairs.length}`);
+                
+                if (inboundAudioReports.length === 0) {
+                    logMessage('❌ ISSUE: No inbound RTP statistics found');
+                    logMessage('   → Even with connection established, no audio RTP streams detected');
+                    logMessage('   → Possible causes:');
+                    logMessage('     • Remote peer microphone muted/disabled');
+                    logMessage('     • Remote peer not calling addTrack()');
+                    logMessage('     • Audio codec negotiation failed');
+                    logMessage('     • Network blocking RTP packets');
+                    
+                    showNotification('❌ No RTP audio streams - check remote audio', 'error');
+                } else {
+                    // Analyze each inbound audio report
+                    inboundAudioReports.forEach((report, index) => {
+                        logMessage(`📈 Inbound Audio Stream ${index}:`);
+                        logMessage(`   → Bytes Received: ${report.bytesReceived || 0}`);
+                        logMessage(`   → Packets Received: ${report.packetsReceived || 0}`);
+                        logMessage(`   → Packets Lost: ${report.packetsLost || 0}`);
+                        logMessage(`   → Jitter: ${report.jitter || 0}ms`);
+                        
+                        if ((report.bytesReceived || 0) === 0) {
+                            logMessage(`   ❌ No bytes received - audio not flowing`);
+                        } else {
+                            logMessage(`   ✅ Audio data is flowing!`);
+                        }
+                    });
+                }
+                
+                // 7. Check audio elements
+                const remoteAudio = document.getElementById('remoteAudio');
+                if (remoteAudio) {
+                    logMessage(`🔊 Remote Audio Element:`);
+                    logMessage(`   → Has source: ${!!remoteAudio.srcObject}`);
+                    logMessage(`   → Volume: ${remoteAudio.volume}`);
+                    logMessage(`   → Muted: ${remoteAudio.muted}`);
+                    logMessage(`   → Paused: ${remoteAudio.paused}`);
+                    logMessage(`   → Ready State: ${remoteAudio.readyState}`);
+                    
+                    if (!remoteAudio.srcObject) {
+                        logMessage('   ❌ No audio source set on element');
+                    }
+                    if (remoteAudio.muted) {
+                        logMessage('   ⚠️ Audio element is muted');
+                    }
+                    if (remoteAudio.volume === 0) {
+                        logMessage('   ⚠️ Audio volume is 0');
+                    }
+                } else {
+                    logMessage('❌ Remote audio element not found');
+                }
+                
+                // 8. Provide recommendations
+                logMessage('');
+                logMessage('🔧 RECOMMENDATIONS:');
+                
+                if (inboundAudioReports.length === 0) {
+                    logMessage('1. Ask remote peer to check their microphone');
+                    logMessage('2. Verify remote peer calls getUserMedia() and addTrack()');
+                    logMessage('3. Check browser console on remote peer for errors');
+                    logMessage('4. Test with a different remote peer');
+                } else if (inboundAudioReports.some(r => (r.bytesReceived || 0) > 0)) {
+                    logMessage('1. Audio is flowing - check local audio settings');
+                    logMessage('2. Unmute remote audio element');
+                    logMessage('3. Increase volume on remote audio element');
+                    logMessage('4. Check browser audio permissions');
+                } else {
+                    logMessage('1. Connection established but no audio data');
+                    logMessage('2. Check firewall/NAT for RTP packet blocking');
+                    logMessage('3. Verify TURN server allows media relay');
+                    logMessage('4. Check audio codec compatibility');
+                }
+                
+                showNotification('🔍 Inbound audio diagnosis complete - check logs', 'info');
+                
+            } catch (error) {
+                logMessage(`❌ Diagnosis failed: ${error.message}`);
+                showNotification('❌ Diagnosis failed: ' + error.message, 'error');
+            }
+        }
+
         // Peer Connection Diagnostic Function
         async function checkPeerConnection() {
             if (!peerConnection) {
@@ -3004,116 +3182,6 @@
             } catch (error) {
                 logMessage(`Error restarting WebRTC: ${error.message}`);
                 showNotification('❌ Error restarting WebRTC connection', 'error');
-            }
-        }
-
-        // Local testing setup - for testing on same IP/machine
-        function setupLocalTesting() {
-            logMessage('=== SETTING UP LOCAL TESTING ===');
-            
-            // Generate two different user IDs for testing
-            const user1 = 'test-user-caller-' + Math.random().toString(36).substr(2, 9);
-            const user2 = 'test-user-callee-' + Math.random().toString(36).substr(2, 9);
-            
-            logMessage(`Generated test users:`);
-            logMessage(`  Caller (User 1): ${user1}`);
-            logMessage(`  Callee (User 2): ${user2}`);
-            
-            // Set current user as caller
-            document.getElementById('currentUserId').value = user1;
-            document.getElementById('calleeId').value = user2;
-            
-            // Create instructions for user
-            const instructions = `
-🧪 LOCAL TESTING SETUP COMPLETE!
-
-STEP 1: Current tab is set as CALLER
-  • User ID: ${user1}
-  • Will call: ${user2}
-
-STEP 2: Open a new browser tab/window
-  • Go to: http://localhost:8080
-  • Click "Setup Local Testing" again OR manually set:
-  • User ID: ${user2}
-  • Leave "Callee ID" empty (you'll receive the call)
-
-STEP 3: Test the call
-  • Tab 1 (Caller): Click "Start Call"
-  • Tab 2 (Callee): Accept the incoming call
-  • Both should hear audio!
-
-TIPS:
-  • Use different browsers (Chrome + Firefox) for best results
-  • Use incognito/private mode to avoid session conflicts
-  • Make sure both tabs have microphone permission
-            `;
-            
-            // Show instructions
-            alert(instructions);
-            logMessage(instructions);
-            showNotification('🧪 Local testing setup complete! Check the popup for instructions.', 'success');
-        }
-        
-        // Auto-setup for second user (callee)
-        function setupAsCallee() {
-            logMessage('=== SETTING UP AS CALLEE ===');
-            
-            const calleeId = 'test-user-callee-' + Math.random().toString(36).substr(2, 9);
-            document.getElementById('currentUserId').value = calleeId;
-            document.getElementById('calleeId').value = ''; // Clear callee field for incoming calls
-            
-            logMessage(`Set up as callee: ${calleeId}`);
-            showNotification(`✅ Ready to receive calls as: ${calleeId}`, 'success');
-            
-            alert(`This tab is now set up as CALLEE\nUser ID: ${calleeId}\n\nYou can receive incoming calls in this tab.`);
-        }
-        
-        // Quick two-tab testing setup
-        function openTestingTab() {
-            const newTab = window.open(window.location.href, '_blank');
-            
-            setTimeout(() => {
-                showNotification('🆕 New tab opened! Set it up as callee using "Setup as Callee" button', 'info');
-            }, 1000);
-            
-            logMessage('Opened new tab for testing. Set it up as callee.');
-        }
-        
-        // Test local network connectivity
-        async function testLocalConnectivity() {
-            logMessage('=== TESTING LOCAL CONNECTIVITY ===');
-            
-            try {
-                // Test if we can reach the server
-                const response = await fetch('/api/v1/webrtc/active-calls', {
-                    headers: {
-                        'X-User-ID': getCurrentUserId() || 'test-user'
-                    }
-                });
-                
-                if (response.ok) {
-                    logMessage('✅ Local server connectivity working');
-                } else {
-                    logMessage('⚠️ Server connectivity issues');
-                }
-                
-                // Test WebSocket connection
-                if (stompClient && stompClient.connected) {
-                    logMessage('✅ WebSocket connection active');
-                } else {
-                    logMessage('❌ WebSocket not connected');
-                    showNotification('⚠️ WebSocket not connected - try refreshing the page', 'warning');
-                }
-                
-                // Test TURN server for local network
-                logMessage('Testing TURN server for local network...');
-                await testCoturnServerFixed();
-                
-                showNotification('🧪 Local connectivity test completed', 'info');
-                
-            } catch (error) {
-                logMessage(`Local connectivity test failed: ${error.message}`);
-                showNotification('❌ Local connectivity test failed', 'error');
             }
         }
     </script>
