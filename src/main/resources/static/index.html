@@ -471,6 +471,7 @@
                         <div>
                             <button onclick="diagnoseInboundAudio()" class="danger">🎧 Diagnose Inbound Audio</button>
                         <button onclick="diagnoseAudioStreamIssue()" class="warning">🔍 Fix Stream Issue</button>
+                        <button onclick="diagnoseAndFixIceConnectivity()" class="success">🧊 Fix ICE Connection</button>
                             <label style="color: #666; font-size: 12px;">Click when "No inbound audio streams detected"</label>
                         </div>
                     </div>
@@ -3939,6 +3940,168 @@
             }
             
             showNotification('🔍 Audio stream diagnosis complete', 'info');
+        }
+
+        // Add ICE connectivity diagnostic and fix function
+        async function diagnoseAndFixIceConnectivity() {
+            logMessage('=== ICE CONNECTIVITY DIAGNOSIS & FIX ===');
+            
+            if (!peerConnection) {
+                showNotification('❌ No peer connection - start a call first', 'error');
+                return;
+            }
+            
+            // 1. Check current ICE state
+            logMessage(`🧊 Current ICE State: ${peerConnection.iceConnectionState}`);
+            logMessage(`🔗 Connection State: ${peerConnection.connectionState}`);
+            logMessage(`📡 Signaling State: ${peerConnection.signalingState}`);
+            
+            // 2. Check if we have local and remote descriptions
+            const hasLocal = !!peerConnection.localDescription;
+            const hasRemote = !!peerConnection.remoteDescription;
+            logMessage(`📋 SDP Status: Local=${hasLocal}, Remote=${hasRemote}`);
+            
+            if (!hasLocal || !hasRemote) {
+                logMessage('❌ Missing SDP descriptions - cannot establish ICE connection');
+                showNotification('❌ SDP exchange incomplete', 'error');
+                return;
+            }
+            
+            // 3. Check ICE candidates
+            const stats = await peerConnection.getStats();
+            let localCandidates = 0;
+            let remoteCandidates = 0;
+            let activeCandidatePairs = 0;
+            
+            stats.forEach(report => {
+                if (report.type === 'local-candidate') {
+                    localCandidates++;
+                    logMessage(`🏠 Local candidate: ${report.candidateType} ${report.protocol} ${report.address}:${report.port}`);
+                }
+                if (report.type === 'remote-candidate') {
+                    remoteCandidates++;
+                    logMessage(`🌐 Remote candidate: ${report.candidateType} ${report.protocol} ${report.address}:${report.port}`);
+                }
+                if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+                    activeCandidatePairs++;
+                    logMessage(`✅ Active candidate pair: ${report.localCandidateId} ↔ ${report.remoteCandidateId}`);
+                }
+            });
+            
+            logMessage(`📊 ICE Candidates: Local=${localCandidates}, Remote=${remoteCandidates}, Active=${activeCandidatePairs}`);
+            
+            // 4. Diagnose specific issues
+            if (localCandidates === 0) {
+                logMessage('❌ CRITICAL: No local ICE candidates generated');
+                logMessage('   → TURN server not generating candidates');
+                logMessage('   → Check TURN server configuration');
+                showNotification('❌ TURN server not generating candidates', 'error');
+                return;
+            }
+            
+            if (remoteCandidates === 0) {
+                logMessage('❌ CRITICAL: No remote ICE candidates received');
+                logMessage('   → Remote peer not sending candidates');
+                logMessage('   → Check remote peer\'s TURN configuration');
+                showNotification('❌ Remote peer not sending ICE candidates', 'error');
+                return;
+            }
+            
+            if (activeCandidatePairs === 0) {
+                logMessage('⚠️ No active candidate pairs - attempting fixes...');
+                
+                // Fix 1: Restart ICE
+                logMessage('🔄 Attempting ICE restart...');
+                try {
+                    const offer = await peerConnection.createOffer({ iceRestart: true });
+                    await peerConnection.setLocalDescription(offer);
+                    
+                    // Send the new offer through signaling
+                    if (currentCallSession) {
+                        await sendSignalingMessage('OFFER', JSON.stringify(offer));
+                        logMessage('✅ ICE restart offer sent');
+                        showNotification('🔄 ICE restart initiated', 'info');
+                    }
+                } catch (error) {
+                    logMessage(`❌ ICE restart failed: ${error.message}`);
+                }
+                
+                // Fix 2: Force TURN usage
+                logMessage('🔄 Attempting to force TURN relay...');
+                try {
+                    // Create new peer connection with TURN-only configuration
+                    const turnOnlyConfig = {
+                        iceServers: [
+                            {
+                                urls: 'turn:103.216.117.75:3478',
+                                username: 'admin',
+                                credential: 'admin'
+                            }
+                        ],
+                        iceTransportPolicy: 'relay' // Force TURN relay
+                    };
+                    
+                    // Don't actually replace the connection here, just test if TURN is working
+                    const testPc = new RTCPeerConnection(turnOnlyConfig);
+                    let foundTurnCandidate = false;
+                    
+                    testPc.onicecandidate = (event) => {
+                        if (event.candidate && event.candidate.candidate.includes('typ relay')) {
+                            foundTurnCandidate = true;
+                            logMessage('✅ TURN relay candidate generated successfully');
+                            showNotification('✅ TURN server is working!', 'success');
+                        }
+                    };
+                    
+                    // Create a dummy offer to trigger ICE gathering
+                    testPc.createOffer().then(offer => testPc.setLocalDescription(offer));
+                    
+                    // Wait a bit for ICE gathering
+                    setTimeout(() => {
+                        if (!foundTurnCandidate) {
+                            logMessage('❌ TURN relay candidates not generated');
+                            showNotification('❌ TURN server issue - check configuration', 'error');
+                        }
+                        testPc.close();
+                    }, 3000);
+                    
+                } catch (error) {
+                    logMessage(`❌ TURN test failed: ${error.message}`);
+                }
+            }
+            
+            // 5. Monitor connection progress
+            logMessage('👀 Monitoring connection progress...');
+            let connectionTimeout;
+            
+            const connectionHandler = () => {
+                const newState = peerConnection.iceConnectionState;
+                logMessage(`🧊 ICE State changed to: ${newState}`);
+                
+                if (newState === 'connected' || newState === 'completed') {
+                    logMessage('✅ ICE connection established!');
+                    updateAudioStatus('remoteAudioStatus', '🔗 Connection established');
+                    showNotification('✅ ICE connection successful!', 'success');
+                    clearTimeout(connectionTimeout);
+                    peerConnection.removeEventListener('iceconnectionstatechange', connectionHandler);
+                } else if (newState === 'failed') {
+                    logMessage('❌ ICE connection failed permanently');
+                    showNotification('❌ ICE connection failed - try restarting call', 'error');
+                    clearTimeout(connectionTimeout);
+                    peerConnection.removeEventListener('iceconnectionstatechange', connectionHandler);
+                }
+            };
+            
+            peerConnection.addEventListener('iceconnectionstatechange', connectionHandler);
+            
+            // Set timeout for connection attempt
+            connectionTimeout = setTimeout(() => {
+                logMessage('⏰ ICE connection timeout - trying alternative approach');
+                showNotification('⏰ Connection timeout - check network', 'warning');
+                peerConnection.removeEventListener('iceconnectionstatechange', connectionHandler);
+            }, 15000); // 15 second timeout
+            
+            showNotification('🔄 ICE connectivity diagnosis complete', 'info');
         }
     </script>
 </body>
