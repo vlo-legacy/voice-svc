@@ -472,6 +472,9 @@
                             <button onclick="diagnoseInboundAudio()" class="danger">🎧 Diagnose Inbound Audio</button>
                         <button onclick="diagnoseAudioStreamIssue()" class="warning">🔍 Fix Stream Issue</button>
                         <button onclick="diagnoseSdpFlow()" class="info">📡 Fix SDP Flow</button>
+                        <button onclick="forceIceCandidateGeneration()" class="warning">🔄 Force ICE Candidates</button>
+                        <button onclick="checkConnectionStatus()" class="info">📊 Check Connection</button>
+                        <button onclick="useOptimizedCoturn()" class="success">⚡ Use Updated Config</button>
                         <button onclick="diagnoseAndFixIceConnectivity()" class="success">🧊 Fix ICE Connection</button>
                             <label style="color: #666; font-size: 12px;">Click when "No inbound audio streams detected"</label>
                         </div>
@@ -833,22 +836,18 @@
             callSessionId: null
         };
 
-        // TURN Server Configuration
+        // TURN Server Configuration - Updated to match working rtc.html
         const rtcConfiguration = {
             iceServers: [
                 {
-                    urls: 'stun:stun.l.google.com:19302'
-                },
-                {
-                    urls: 'stun:103.216.117.75:3478'
-                },
-                {
-                    urls: 'turn:103.216.117.75:3478',
+                    urls: ['turn:103.216.117.75:3478'],
                     username: 'admin',
                     credential: 'admin'
+                },
+                {
+                    urls: ['stun:103.216.117.75:3478']
                 }
-            ],
-            iceCandidatePoolSize: 10
+            ]
         };
 
         // Audio/Video Constraints
@@ -1193,49 +1192,93 @@
                     }
                 };
                 
-                // Handle ICE candidates
+                // Handle ICE candidates - Enhanced debugging from rtc.html
                 peerConnection.onicecandidate = (event) => {
                     if (event.candidate && currentCallSession) {
-                        logMessage(`ICE candidate: ${event.candidate.type} ${event.candidate.protocol} ${event.candidate.address || 'N/A'}`);
+                        // Enhanced candidate logging like rtc.html
+                        const candidate = event.candidate;
+                        logMessage(`ICE candidate: ${candidate.type || 'unknown'} ${candidate.protocol} ${candidate.address || 'N/A'}:${candidate.port || 'N/A'}`);
+                        console.log('Full ICE candidate:', candidate);
+                        
+                        // Check candidate type for debugging
+                        if (candidate.candidate.includes('typ relay')) {
+                            logMessage('✅ TURN relay candidate generated');
+                            showNotification('✅ TURN relay working!', 'success');
+                        } else if (candidate.candidate.includes('typ srflx')) {
+                            logMessage('✅ STUN server reflexive candidate generated');
+                        } else if (candidate.candidate.includes('typ host')) {
+                            logMessage('✅ Host candidate generated');
+                        }
+                        
                         sendIceCandidate(event.candidate);
                     } else if (!event.candidate) {
                         logMessage('ICE gathering completed');
                     }
                 };
                 
-                // Handle connection state changes
+                // Handle connection state changes - Enhanced like rtc.html
                 peerConnection.onconnectionstatechange = () => {
                     const state = peerConnection.connectionState;
                     logMessage(`Peer connection state: ${state}`);
                     updateCallStatus(state);
                     
-                    if (state === 'connected') {
-                        showNotification('🔗 Peer connection established', 'success');
-                    } else if (state === 'failed') {
-                        showNotification('❌ Peer connection failed', 'error');
-                        logMessage('Peer connection failed - check TURN server configuration');
+                    switch (state) {
+                        case 'connected':
+                            showNotification('🔗 Peer connection established', 'success');
+                            updateAudioStatus('remoteAudioStatus', '🔗 Connected - Waiting for audio');
+                            break;
+                        case 'connecting':
+                            updateAudioStatus('remoteAudioStatus', '🔄 Connecting...');
+                            break;
+                        case 'disconnected':
+                        case 'failed':
+                            showNotification('❌ Peer connection failed', 'error');
+                            updateAudioStatus('remoteAudioStatus', '❌ Connection failed');
+                            logMessage('Peer connection failed - check TURN server configuration');
+                            break;
                     }
                 };
                 
-                // Handle ICE connection state changes
+                // Handle ICE connection state changes - Enhanced like rtc.html
                 peerConnection.oniceconnectionstatechange = () => {
                     const iceState = peerConnection.iceConnectionState;
                     logMessage(`ICE connection state: ${iceState}`);
                     
-                    if (iceState === 'connected' || iceState === 'completed') {
-                        showNotification('📞 Call connected successfully', 'success');
-                        isCallActive = true;
-                    } else if (iceState === 'disconnected') {
-                        showNotification('📞 Call disconnected', 'info');
-                    } else if (iceState === 'failed') {
-                        showNotification('❌ ICE connection failed - check network/TURN config', 'error');
-                        logMessage('ICE connection failed - possible NAT/firewall issues');
+                    switch (iceState) {
+                        case 'connected':
+                        case 'completed':
+                            showNotification('📞 Call connected successfully', 'success');
+                            updateAudioStatus('remoteAudioStatus', '✅ ICE Connected - Audio should work');
+                            isCallActive = true;
+                            break;
+                        case 'checking':
+                            updateAudioStatus('remoteAudioStatus', '🔄 Checking connectivity...');
+                            break;
+                        case 'failed':
+                            showNotification('❌ ICE connection failed - check network/TURN config', 'error');
+                            updateAudioStatus('remoteAudioStatus', '❌ Connection failed - Check TURN server');
+                            logMessage('ICE connection failed - possible NAT/firewall issues');
+                            break;
+                        case 'disconnected':
+                            showNotification('📞 Call disconnected', 'info');
+                            updateAudioStatus('remoteAudioStatus', '⚠️ Connection lost');
+                            break;
                     }
                 };
                 
-                // Handle ICE gathering state
+                // Handle ICE gathering state - Enhanced like rtc.html
                 peerConnection.onicegatheringstatechange = () => {
-                    logMessage(`ICE gathering state: ${peerConnection.iceGatheringState}`);
+                    const gatheringState = peerConnection.iceGatheringState;
+                    logMessage(`ICE gathering state: ${gatheringState}`);
+                    
+                    switch (gatheringState) {
+                        case 'gathering':
+                            updateAudioStatus('remoteAudioStatus', '🔄 Gathering ICE candidates...');
+                            break;
+                        case 'complete':
+                            logMessage('✅ ICE gathering completed');
+                            break;
+                    }
                 };
                 
                 // Handle signaling state changes
@@ -2959,11 +3002,13 @@
             try {
                 const config = {
                     iceServers: [
-                        { urls: 'stun:103.216.117.75:3478' },
                         {
-                            urls: 'turn:103.216.117.75:3478',
+                            urls: ['turn:103.216.117.75:3478'],
                             username: 'admin',
                             credential: 'admin'
+                        },
+                        {
+                            urls: ['stun:103.216.117.75:3478']
                         }
                     ]
                 };
@@ -3318,7 +3363,7 @@
         function useOptimizedCoturn() {
             logMessage('=== APPLYING OPTIMIZED COTURN CONFIG ===');
             
-            // Your current Coturn server configuration
+            // Your current Coturn server configuration - Updated to match rtc.html
             const coturnConfig = {
                 turn: 'turn:103.216.117.75:3478',
                 stun: 'stun:103.216.117.75:3478', 
@@ -3326,29 +3371,20 @@
                 credential: 'admin'
             };
             
-            // Update RTC configuration with optimized settings
+            // Update RTC configuration to match working rtc.html approach
             rtcConfiguration = {
                 iceServers: [
-                    // Primary STUN from your Coturn
+                    // Your Coturn TURN server (priority first)
                     {
-                        urls: coturnConfig.stun
-                    },
-                    // Your Coturn TURN server
-                    {
-                        urls: coturnConfig.turn,
+                        urls: [coturnConfig.turn],
                         username: coturnConfig.username,
                         credential: coturnConfig.credential
                     },
-                    // Backup Google STUN for redundancy
+                    // Your Coturn STUN server
                     {
-                        urls: 'stun:stun.l.google.com:19302'
+                        urls: [coturnConfig.stun]
                     }
-                ],
-                // Optimized ICE configuration
-                iceTransportPolicy: 'all', // Allow all candidates
-                iceCandidatePoolSize: 10,   // Pre-gather more candidates
-                bundlePolicy: 'balanced',   // Better for audio
-                rtcpMuxPolicy: 'require'    // Reduce ports needed
+                ]
             };
             
             // Update UI fields
@@ -3478,13 +3514,13 @@
                 // Test configuration to discover NAT type
                 const testConfig = {
                     iceServers: [
-                        { urls: 'stun:stun.l.google.com:19302' },
-                        { urls: 'stun:stun1.l.google.com:19302' },
-                        { urls: 'stun:103.216.117.75:3478' }, // Your Coturn STUN
                         {
-                            urls: 'turn:103.216.117.75:3478',
+                            urls: ['turn:103.216.117.75:3478'],
                             username: 'admin',
                             credential: 'admin'
+                        },
+                        {
+                            urls: ['stun:103.216.117.75:3478']
                         }
                     ]
                 };
@@ -4221,6 +4257,158 @@
             }
             
             showNotification('🔍 SDP flow diagnosis complete', 'info');
+        }
+
+        // Add manual ICE candidate generation function
+        async function forceIceCandidateGeneration() {
+            logMessage('=== FORCING ICE CANDIDATE GENERATION ===');
+            
+            if (!peerConnection) {
+                showNotification('❌ No peer connection - start a call first', 'error');
+                return;
+            }
+            
+            // Check current state
+            logMessage(`🔗 Connection State: ${peerConnection.connectionState}`);
+            logMessage(`🧊 ICE State: ${peerConnection.iceConnectionState}`);
+            logMessage(`📡 Signaling State: ${peerConnection.signalingState}`);
+            
+            // Force ICE restart to regenerate candidates
+            if (peerConnection.signalingState === 'stable') {
+                logMessage('🔄 Forcing ICE restart to regenerate candidates...');
+                
+                try {
+                    // Create new offer with ICE restart
+                    const restartOffer = await peerConnection.createOffer({ iceRestart: true });
+                    await peerConnection.setLocalDescription(restartOffer);
+                    
+                    logMessage('✅ ICE restart offer created');
+                    
+                    // Send through signaling
+                    if (currentCallSession) {
+                        await sendSignalingMessage('OFFER', JSON.stringify(restartOffer));
+                        logMessage('✅ ICE restart offer sent via signaling');
+                        showNotification('🔄 ICE restart sent - generating new candidates', 'info');
+                    }
+                    
+                } catch (error) {
+                    logMessage(`❌ ICE restart failed: ${error.message}`);
+                    showNotification(`❌ ICE restart failed: ${error.message}`, 'error');
+                }
+            }
+            
+            // Create a test peer connection to verify TURN server
+            logMessage('🧪 Testing TURN server connectivity...');
+            const testConfig = {
+                iceServers: [
+                    {
+                        urls: ['turn:103.216.117.75:3478'],
+                        username: 'admin',
+                        credential: 'admin'
+                    },
+                    {
+                        urls: ['stun:103.216.117.75:3478']
+                    }
+                ]
+            };
+            
+            const testPc = new RTCPeerConnection(testConfig);
+            let candidateCount = 0;
+            let foundRelay = false;
+            
+            testPc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    candidateCount++;
+                    logMessage(`🧊 Test candidate ${candidateCount}: ${event.candidate.candidate}`);
+                    
+                    if (event.candidate.candidate.includes('typ relay')) {
+                        foundRelay = true;
+                        logMessage('✅ TURN relay candidate generated successfully!');
+                        showNotification('✅ TURN server is working!', 'success');
+                    }
+                }
+            };
+            
+            // Create dummy offer to trigger ICE gathering
+            testPc.createOffer().then(offer => {
+                testPc.setLocalDescription(offer);
+                logMessage('🔄 Test offer created to trigger ICE gathering');
+            });
+            
+            // Check results after 5 seconds
+            setTimeout(() => {
+                logMessage(`📊 Test results: ${candidateCount} candidates generated`);
+                
+                if (candidateCount === 0) {
+                    logMessage('❌ CRITICAL: No ICE candidates generated at all');
+                    logMessage('   → TURN server not accessible');
+                    logMessage('   → Check TURN server configuration');
+                    showNotification('❌ TURN server not accessible', 'error');
+                } else if (!foundRelay) {
+                    logMessage('⚠️ WARNING: No relay candidates found');
+                    logMessage('   → TURN server might not be working properly');
+                    showNotification('⚠️ TURN relay not working', 'warning');
+                } else {
+                    logMessage('✅ TURN server test completed successfully');
+                }
+                
+                testPc.close();
+                logMessage('🧪 Test peer connection closed');
+            }, 5000);
+            
+            showNotification('🔄 ICE candidate generation forced', 'info');
+        }
+
+        // Manual connection status check function from rtc.html
+        function checkConnectionStatus() {
+            logMessage('=== MANUAL CONNECTION STATUS CHECK ===');
+            
+            if (!peerConnection) {
+                logMessage('❌ No peer connection exists');
+                showNotification('❌ No peer connection - start a call first', 'error');
+                return;
+            }
+            
+            logMessage('📊 Connection States:');
+            logMessage(`  Connection state: ${peerConnection.connectionState}`);
+            logMessage(`  ICE connection state: ${peerConnection.iceConnectionState}`);
+            logMessage(`  ICE gathering state: ${peerConnection.iceGatheringState}`);
+            logMessage(`  Signaling state: ${peerConnection.signalingState}`);
+            logMessage(`  Local description exists: ${!!peerConnection.localDescription}`);
+            logMessage(`  Remote description exists: ${!!peerConnection.remoteDescription}`);
+            
+            // Check for remote audio stream
+            const remoteAudio = document.getElementById('remoteAudio');
+            if (remoteAudio && remoteAudio.srcObject) {
+                const tracks = remoteAudio.srcObject.getTracks();
+                logMessage(`🎵 Remote Audio Stream:`);
+                logMessage(`  Stream tracks: ${tracks.length}`);
+                tracks.forEach((track, index) => {
+                    logMessage(`  Track ${index}: ${track.kind} - ${track.readyState} - enabled: ${track.enabled}`);
+                });
+            } else {
+                logMessage('❌ No remote audio stream assigned');
+            }
+            
+            // If ICE state is still "new" but we have descriptions, something is wrong
+            if (peerConnection.iceConnectionState === 'new' && peerConnection.localDescription && peerConnection.remoteDescription) {
+                logMessage('⚠️ WARNING: ICE not starting despite complete SDP exchange');
+                logMessage('   → Check TURN server configuration');
+                logMessage('   → Check firewall/NAT settings');
+                updateAudioStatus('remoteAudioStatus', '⚠️ Connection issue - Check setup');
+            } else if (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed') {
+                updateAudioStatus('remoteAudioStatus', '✅ ICE Connected - Audio should work');
+            } else {
+                // Force status update if we have remote streams and everything looks good
+                if (remoteAudio && remoteAudio.srcObject && remoteAudio.srcObject.getTracks().length > 0) {
+                    logMessage(`✅ Has remote stream but ICE state is ${peerConnection.iceConnectionState}`);
+                    if (peerConnection.localDescription && peerConnection.remoteDescription) {
+                        updateAudioStatus('remoteAudioStatus', '🔄 Stream received - May work despite ICE state');
+                    }
+                }
+            }
+            
+            showNotification('📊 Connection status logged', 'info');
         }
     </script>
 </body>
