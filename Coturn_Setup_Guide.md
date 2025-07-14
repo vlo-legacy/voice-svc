@@ -5,8 +5,8 @@
 You have the perfect setup! Here's how to use your custom Coturn TURN server:
 
 ### Your Coturn Settings:
-- **TURN Server**: `turn:192.168.24.103:3478`
-- **STUN Server**: `stun:192.168.24.103:3478`
+- **TURN Server**: `turn:103.216.117.75:3478`
+- **STUN Server**: `stun:103.216.117.75:3478`
 - **Username**: `admin`
 - **Password**: `admin`
 - **Port Range**: `49152-49200`
@@ -19,13 +19,13 @@ Run this command in your terminal:
 docker run -d --name coturn --network host \
   instrumentisto/coturn \
   --user=admin:admin \
-  --realm=192.168.24.103 \
+  --realm=103.216.117.75 \
   --lt-cred-mech \
   --fingerprint \
   --cli-password=Haha123 \
-  --listening-ip=192.168.24.103 \
-  --relay-ip=192.168.24.103 \
-  --external-ip=192.168.24.103 \
+  --listening-ip=103.216.117.75 \
+  --relay-ip=103.216.117.75 \
+  --external-ip=103.216.117.75 \
   --min-port=49152 --max-port=49200 \
   --no-tls --no-dtls \
   --simple-log
@@ -52,8 +52,8 @@ docker logs coturn
 
 1. **Open your WebRTC interface**: `http://localhost:8080`
 2. **Click "🐳 Use Your Coturn Server"** - This automatically configures:
-   - STUN: `stun:192.168.24.103:3478`
-   - TURN: `turn:192.168.24.103:3478`
+   - STUN: `stun:103.216.117.75:3478`
+   - TURN: `turn:103.216.117.75:3478`
    - Username: `admin`
    - Password: `admin`
 
