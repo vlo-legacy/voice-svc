@@ -470,6 +470,7 @@
                     <div class="form-row">
                         <div>
                             <button onclick="diagnoseInboundAudio()" class="danger">🎧 Diagnose Inbound Audio</button>
+                        <button onclick="diagnoseAudioStreamIssue()" class="warning">🔍 Fix Stream Issue</button>
                             <label style="color: #666; font-size: 12px;">Click when "No inbound audio streams detected"</label>
                         </div>
                     </div>
@@ -3798,7 +3799,147 @@
                 showNotification('❌ Error restarting WebRTC connection', 'error');
             }
         }
+
+        // Add this function right after the existing diagnostic functions
+        async function diagnoseAudioStreamIssue() {
+            logMessage('=== DIAGNOSING AUDIO STREAM ISSUE ===');
+            logMessage('🔍 Checking why remote audio is "waiting for stream"...');
+            
+            if (!peerConnection) {
+                logMessage('❌ No peer connection exists');
+                showNotification('❌ No peer connection - start a call first', 'error');
+                return;
+            }
+            
+            // 1. Check connection state
+            logMessage(`🔗 Connection State: ${peerConnection.connectionState}`);
+            logMessage(`🧊 ICE State: ${peerConnection.iceConnectionState}`);
+            logMessage(`📡 Signaling State: ${peerConnection.signalingState}`);
+            
+            // 2. Check if we have remote description
+            if (!peerConnection.remoteDescription) {
+                logMessage('❌ CRITICAL: No remote description set');
+                logMessage('   → This means SDP offer/answer exchange failed');
+                logMessage('   → Check if remote peer sent SDP properly');
+                showNotification('❌ No remote SDP - check signaling', 'error');
+                return;
+            }
+            
+            // 3. Check if remote SDP has audio
+            const remoteSdp = peerConnection.remoteDescription.sdp;
+            const hasRemoteAudio = remoteSdp.includes('m=audio');
+            logMessage(`🎵 Remote SDP has audio: ${hasRemoteAudio}`);
+            
+            if (!hasRemoteAudio) {
+                logMessage('❌ CRITICAL: Remote peer did not offer audio');
+                logMessage('   → Remote peer needs to add audio tracks to their connection');
+                showNotification('❌ Remote peer not sending audio', 'error');
+                return;
+            }
+            
+            // 4. Check transceivers
+            const transceivers = peerConnection.getTransceivers();
+            const audioTransceivers = transceivers.filter(t => t.receiver.track && t.receiver.track.kind === 'audio');
+            logMessage(`🎧 Audio transceivers: ${audioTransceivers.length}`);
+            
+            if (audioTransceivers.length === 0) {
+                logMessage('❌ CRITICAL: No audio transceivers found');
+                logMessage('   → ontrack event cannot fire without transceivers');
+                showNotification('❌ No audio transceivers - check remote peer', 'error');
+                return;
+            }
+            
+            // 5. Check if tracks are active
+            audioTransceivers.forEach((transceiver, index) => {
+                const track = transceiver.receiver.track;
+                logMessage(`🎵 Audio Track ${index}:`);
+                logMessage(`   → ID: ${track.id}`);
+                logMessage(`   → Label: ${track.label}`);
+                logMessage(`   → Enabled: ${track.enabled}`);
+                logMessage(`   → Muted: ${track.muted}`);
+                logMessage(`   → Ready State: ${track.readyState}`);
+                
+                if (track.readyState === 'ended') {
+                    logMessage(`   ❌ Track ${index} has ended`);
+                }
+                if (track.muted) {
+                    logMessage(`   ⚠️ Track ${index} is muted`);
+                }
+            });
+            
+            // 6. Check if ontrack event fired
+            const remoteAudio = document.getElementById('remoteAudio');
+            if (!remoteAudio.srcObject) {
+                logMessage('❌ CRITICAL: ontrack event never fired');
+                logMessage('   → This is the main issue - remote stream not received');
+                logMessage('   → Possible causes:');
+                logMessage('     1. Remote peer not adding tracks properly');
+                logMessage('     2. SDP negotiation issues');
+                logMessage('     3. ICE connection problems');
+                
+                // Try to manually trigger track handling
+                logMessage('🔧 Attempting manual track recovery...');
+                const receivers = peerConnection.getReceivers();
+                const audioReceivers = receivers.filter(r => r.track && r.track.kind === 'audio');
+                
+                if (audioReceivers.length > 0) {
+                    logMessage(`Found ${audioReceivers.length} audio receivers - attempting manual setup`);
+                    const firstAudioReceiver = audioReceivers[0];
+                    const track = firstAudioReceiver.track;
+                    
+                    // Create a new MediaStream with the track
+                    const newStream = new MediaStream([track]);
+                    remoteAudio.srcObject = newStream;
+                    
+                    try {
+                        await remoteAudio.play();
+                        updateAudioStatus('remoteAudioStatus', '✅ Manually recovered audio');
+                        logMessage('✅ Manual audio recovery successful!');
+                        showNotification('✅ Audio manually recovered!', 'success');
+                    } catch (error) {
+                        logMessage(`❌ Manual recovery failed: ${error.message}`);
+                        updateAudioStatus('remoteAudioStatus', '❌ Manual recovery failed');
+                    }
+                } else {
+                    logMessage('❌ No audio receivers found for manual recovery');
+                }
+                
+                return;
+            }
+            
+            // 7. If we get here, the issue is with audio playback
+            logMessage('🔊 Remote audio element has stream but not playing');
+            logMessage(`   → Volume: ${remoteAudio.volume}`);
+            logMessage(`   → Muted: ${remoteAudio.muted}`);
+            logMessage(`   → Paused: ${remoteAudio.paused}`);
+            logMessage(`   → Ready State: ${remoteAudio.readyState}`);
+            
+            // Try to fix playback issues
+            if (remoteAudio.muted) {
+                remoteAudio.muted = false;
+                logMessage('✅ Unmuted remote audio');
+            }
+            
+            if (remoteAudio.volume === 0) {
+                remoteAudio.volume = 0.7;
+                logMessage('✅ Set remote audio volume to 70%');
+            }
+            
+            if (remoteAudio.paused) {
+                try {
+                    await remoteAudio.play();
+                    logMessage('✅ Started remote audio playback');
+                    updateAudioStatus('remoteAudioStatus', '✅ Playing remote audio');
+                } catch (error) {
+                    logMessage(`❌ Failed to play audio: ${error.message}`);
+                    if (error.name === 'NotAllowedError') {
+                        showNotification('⚠️ Click the play button to enable audio', 'info');
+                    }
+                }
+            }
+            
+            showNotification('🔍 Audio stream diagnosis complete', 'info');
+        }
     </script>
 </body>
-</html> 
 </html> 
