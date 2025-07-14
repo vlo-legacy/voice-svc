@@ -471,6 +471,7 @@
                         <div>
                             <button onclick="diagnoseInboundAudio()" class="danger">🎧 Diagnose Inbound Audio</button>
                         <button onclick="diagnoseAudioStreamIssue()" class="warning">🔍 Fix Stream Issue</button>
+                        <button onclick="diagnoseSdpFlow()" class="info">📡 Fix SDP Flow</button>
                         <button onclick="diagnoseAndFixIceConnectivity()" class="success">🧊 Fix ICE Connection</button>
                             <label style="color: #666; font-size: 12px;">Click when "No inbound audio streams detected"</label>
                         </div>
@@ -4099,6 +4100,127 @@
             }, 15000); // 15 second timeout
             
             showNotification('🔄 ICE connectivity diagnosis complete', 'info');
+        }
+
+        // Add SDP offer/answer diagnostic function
+        async function diagnoseSdpFlow() {
+            logMessage('=== SDP OFFER/ANSWER FLOW DIAGNOSIS ===');
+            
+            if (!peerConnection) {
+                showNotification('❌ No peer connection - start a call first', 'error');
+                return;
+            }
+            
+            // Check current signaling state
+            const signalingState = peerConnection.signalingState;
+            logMessage(`📡 Current Signaling State: ${signalingState}`);
+            
+            // Check what SDP we have
+            const hasLocal = !!peerConnection.localDescription;
+            const hasRemote = !!peerConnection.remoteDescription;
+            
+            logMessage(`📋 SDP Status:`);
+            logMessage(`   → Local Description: ${hasLocal ? peerConnection.localDescription.type : 'MISSING'}`);
+            logMessage(`   → Remote Description: ${hasRemote ? peerConnection.remoteDescription.type : 'MISSING'}`);
+            
+            // Diagnose based on signaling state
+            if (signalingState === 'have-local-offer') {
+                logMessage('🔍 DIAGNOSIS: You sent an offer, waiting for answer');
+                logMessage('   → You are the CALLER');
+                logMessage('   → Remote peer needs to send SDP answer');
+                logMessage('   → Check if remote peer is processing offer correctly');
+                
+                showNotification('⏳ Waiting for remote peer to answer your call', 'info');
+                
+                // Check if we have any pending incoming call notifications
+                if (currentIncomingCall) {
+                    logMessage('💡 You have an incoming call notification - this might be the answer!');
+                    logMessage(`   → Incoming call from: ${currentIncomingCall.callerId}`);
+                    logMessage(`   → Call session: ${currentIncomingCall.callSessionId}`);
+                    
+                    // Try to process the incoming call
+                    if (currentIncomingCall.offer) {
+                        logMessage('🔧 Processing stored incoming call offer...');
+                        try {
+                            await peerConnection.setRemoteDescription(new RTCSessionDescription(currentIncomingCall.offer));
+                            logMessage('✅ Remote offer processed successfully!');
+                            
+                            // Process pending ICE candidates
+                            await processPendingIceCandidates();
+                            
+                            showNotification('✅ SDP flow fixed - processing candidates', 'success');
+                            updateAudioStatus('remoteAudioStatus', '🔄 Processing remote stream');
+                            
+                        } catch (error) {
+                            logMessage(`❌ Failed to process remote offer: ${error.message}`);
+                        }
+                    }
+                }
+                
+            } else if (signalingState === 'have-remote-offer') {
+                logMessage('🔍 DIAGNOSIS: You received an offer, need to send answer');
+                logMessage('   → You are the CALLEE');
+                logMessage('   → You need to create and send SDP answer');
+                logMessage('   → This should happen automatically when accepting call');
+                
+                // Try to create answer if we haven't
+                if (!hasLocal) {
+                    logMessage('🔧 Creating SDP answer...');
+                    try {
+                        const answer = await peerConnection.createAnswer();
+                        await peerConnection.setLocalDescription(answer);
+                        logMessage('✅ SDP answer created');
+                        
+                        // Send answer through signaling
+                        if (currentCallSession) {
+                            await sendSignalingMessage('ANSWER', JSON.stringify(answer));
+                            logMessage('✅ SDP answer sent to remote peer');
+                            showNotification('✅ SDP answer sent!', 'success');
+                        }
+                        
+                    } catch (error) {
+                        logMessage(`❌ Failed to create answer: ${error.message}`);
+                    }
+                }
+                
+            } else if (signalingState === 'stable') {
+                logMessage('✅ SDP exchange completed successfully');
+                logMessage('   → Both offer and answer processed');
+                logMessage('   → ICE candidates should be working now');
+                
+                // Check if we have ICE candidates now
+                const stats = await peerConnection.getStats();
+                let remoteCandidates = 0;
+                stats.forEach(report => {
+                    if (report.type === 'remote-candidate') {
+                        remoteCandidates++;
+                    }
+                });
+                
+                if (remoteCandidates > 0) {
+                    logMessage(`✅ Found ${remoteCandidates} remote ICE candidates`);
+                    showNotification('✅ SDP flow and ICE candidates working!', 'success');
+                } else {
+                    logMessage('⚠️ SDP stable but no remote candidates yet');
+                    showNotification('⚠️ SDP OK but waiting for ICE candidates', 'info');
+                }
+                
+            } else {
+                logMessage(`❓ Unexpected signaling state: ${signalingState}`);
+            }
+            
+            // Check for pending ICE candidates
+            if (pendingIceCandidates.length > 0) {
+                logMessage(`🧊 Found ${pendingIceCandidates.length} pending ICE candidates`);
+                if (hasRemote) {
+                    logMessage('🔧 Processing pending ICE candidates...');
+                    await processPendingIceCandidates();
+                } else {
+                    logMessage('⏳ Waiting for remote SDP before processing ICE candidates');
+                }
+            }
+            
+            showNotification('🔍 SDP flow diagnosis complete', 'info');
         }
     </script>
 </body>
