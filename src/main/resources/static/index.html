@@ -274,10 +274,15 @@
         <button onclick="clearLogs()">Clear Logs</button>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+    
     <script>
         // WebSocket and API configuration
-        const WS_BASE_URL = `ws://${window.location.host}/ws`;
-        const API_BASE_URL = `http://${window.location.host}/api/v1/webrtc`;
+        // Default to localhost for development, change as needed
+        const DEFAULT_HOST = 'localhost:8099';
+        const WS_BASE_URL = `http://${DEFAULT_HOST}/ws`;
+        const API_BASE_URL = `http://${DEFAULT_HOST}/api/v1/webrtc`;
         
         // TURN server configuration
         const turnConfig = {
@@ -294,13 +299,15 @@
         };
 
         // Global variables
-        let websocketA = null;
-        let websocketB = null;
+        let stompClientA = null;
+        let stompClientB = null;
         let peerConnectionA = null;
         let peerConnectionB = null;
         let localStreamA = null;
         let localStreamB = null;
         let currentCallSessionId = null;
+        let userIdA = null;
+        let userIdB = null;
 
         // DOM elements
         const statusA = document.getElementById('statusA');
@@ -338,86 +345,117 @@
             document.getElementById('logContent').innerHTML = '';
         }
 
-        // Initialize WebSocket connections
+        // Initialize STOMP WebSocket connections
         function initializeWebSockets() {
-            // WebSocket for User A
-            websocketA = new WebSocket(`${WS_BASE_URL}?phoneNumber=${encodeURIComponent(phoneNumberA.value)}`);
+            // Generate user IDs for this session
+            userIdA = 'user-a-' + Math.random().toString(36).substr(2, 9);
+            userIdB = 'user-b-' + Math.random().toString(36).substr(2, 9);
             
-            websocketA.onopen = () => {
-                log(`User A WebSocket connected`, 'success');
-                updateStatus('statusA', 'Connected - Ready to call', 'connected');
-                updateWSStatus('WebSocket connections established', 'success');
-            };
+            // STOMP Client for User A
+            const socketA = new SockJS(WS_BASE_URL);
+            stompClientA = new StompJs.Client({
+                webSocketFactory: () => socketA,
+                debug: (str) => log(`User A STOMP: ${str}`, 'info'),
+                onConnect: () => {
+                    log(`User A STOMP connected`, 'success');
+                    updateStatus('statusA', 'Connected - Ready to call', 'connected');
+                    updateWSStatus('WebSocket connections established', 'success');
+                    
+                    // Subscribe to call notifications
+                    stompClientA.subscribe('/user/queue/call-notifications', (message) => {
+                        const notification = JSON.parse(message.body);
+                        handleCallNotification(notification, 'A');
+                    });
+                    
+                    // Subscribe to signaling messages
+                    stompClientA.subscribe('/user/queue/signaling', (message) => {
+                        const signalingMessage = JSON.parse(message.body);
+                        handleSignalingMessage(signalingMessage, 'A');
+                    });
+                },
+                onDisconnect: () => {
+                    log(`User A STOMP disconnected`, 'error');
+                    updateStatus('statusA', 'WebSocket disconnected', 'disconnected');
+                },
+                onStompError: (frame) => {
+                    log(`User A STOMP error: ${frame.headers['message']}`, 'error');
+                    updateWSStatus('WebSocket connection failed', 'error');
+                }
+            });
             
-            websocketA.onmessage = (event) => {
-                handleWebSocketMessage(event.data, 'A');
-            };
+            // STOMP Client for User B
+            const socketB = new SockJS(WS_BASE_URL);
+            stompClientB = new StompJs.Client({
+                webSocketFactory: () => socketB,
+                debug: (str) => log(`User B STOMP: ${str}`, 'info'),
+                onConnect: () => {
+                    log(`User B STOMP connected`, 'success');
+                    updateStatus('statusB', 'Connected - Waiting for call', 'connected');
+                    
+                    // Subscribe to call notifications
+                    stompClientB.subscribe('/user/queue/call-notifications', (message) => {
+                        const notification = JSON.parse(message.body);
+                        handleCallNotification(notification, 'B');
+                    });
+                    
+                    // Subscribe to signaling messages
+                    stompClientB.subscribe('/user/queue/signaling', (message) => {
+                        const signalingMessage = JSON.parse(message.body);
+                        handleSignalingMessage(signalingMessage, 'B');
+                    });
+                },
+                onDisconnect: () => {
+                    log(`User B STOMP disconnected`, 'error');
+                    updateStatus('statusB', 'WebSocket disconnected', 'disconnected');
+                },
+                onStompError: (frame) => {
+                    log(`User B STOMP error: ${frame.headers['message']}`, 'error');
+                }
+            });
             
-            websocketA.onclose = () => {
-                log(`User A WebSocket disconnected`, 'error');
-                updateStatus('statusA', 'WebSocket disconnected', 'disconnected');
-            };
-            
-            websocketA.onerror = (error) => {
-                log(`User A WebSocket error: ${error}`, 'error');
-                updateWSStatus('WebSocket connection failed', 'error');
-            };
-
-            // WebSocket for User B
-            websocketB = new WebSocket(`${WS_BASE_URL}?phoneNumber=${encodeURIComponent(phoneNumberB.value)}`);
-            
-            websocketB.onopen = () => {
-                log(`User B WebSocket connected`, 'success');
-                updateStatus('statusB', 'Connected - Waiting for call', 'connected');
-            };
-            
-            websocketB.onmessage = (event) => {
-                handleWebSocketMessage(event.data, 'B');
-            };
-            
-            websocketB.onclose = () => {
-                log(`User B WebSocket disconnected`, 'error');
-                updateStatus('statusB', 'WebSocket disconnected', 'disconnected');
-            };
-            
-            websocketB.onerror = (error) => {
-                log(`User B WebSocket error: ${error}`, 'error');
-            };
+            // Connect both clients
+            stompClientA.activate();
+            stompClientB.activate();
         }
 
-        // Handle WebSocket messages
-        function handleWebSocketMessage(data, user) {
-            try {
-                const message = JSON.parse(data);
-                log(`User ${user} received: ${message.type}`, 'info');
-                
-                switch (message.type) {
-                    case 'INCOMING_CALL':
-                        handleIncomingCall(message, user);
-                        break;
-                    case 'CALL_ACCEPTED':
-                        handleCallAccepted(message, user);
-                        break;
-                    case 'CALL_REJECTED':
-                        handleCallRejected(message, user);
-                        break;
-                    case 'CALL_ENDED':
-                        handleCallEnded(message, user);
-                        break;
-                    case 'OFFER':
-                        handleOffer(message, user);
-                        break;
-                    case 'ANSWER':
-                        handleAnswer(message, user);
-                        break;
-                    case 'ICE_CANDIDATE':
-                        handleIceCandidate(message, user);
-                        break;
-                    default:
-                        log(`Unknown message type: ${message.type}`, 'error');
-                }
-            } catch (error) {
-                log(`Error parsing WebSocket message: ${error}`, 'error');
+        // Handle call notifications
+        function handleCallNotification(notification, user) {
+            log(`User ${user} received call notification: ${notification.type}`, 'info');
+            
+            switch (notification.type) {
+                case 'INCOMING_CALL':
+                    handleIncomingCall(notification, user);
+                    break;
+                case 'CALL_ACCEPTED':
+                    handleCallAccepted(notification, user);
+                    break;
+                case 'CALL_REJECTED':
+                    handleCallRejected(notification, user);
+                    break;
+                case 'CALL_ENDED':
+                    handleCallEnded(notification, user);
+                    break;
+                default:
+                    log(`Unknown call notification type: ${notification.type}`, 'error');
+            }
+        }
+        
+        // Handle signaling messages
+        function handleSignalingMessage(message, user) {
+            log(`User ${user} received signaling: ${message.type}`, 'info');
+            
+            switch (message.type) {
+                case 'OFFER':
+                    handleOffer(message, user);
+                    break;
+                case 'ANSWER':
+                    handleAnswer(message, user);
+                    break;
+                case 'ICE_CANDIDATE':
+                    handleIceCandidate(message, user);
+                    break;
+                default:
+                    log(`Unknown signaling message type: ${message.type}`, 'error');
             }
         }
 
@@ -473,7 +511,8 @@
                     return;
                 }
                 
-                await pc.setRemoteDescription(message.sdp);
+                const sdp = JSON.parse(message.payload);
+                await pc.setRemoteDescription(sdp);
                 log(`User ${user} set remote offer`, 'success');
                 
                 if (user === 'B') {
@@ -481,14 +520,18 @@
                     const answer = await pc.createAnswer();
                     await pc.setLocalDescription(answer);
                     
-                    // Send answer via WebSocket
+                    // Send answer via STOMP
                     const answerMessage = {
+                        callSessionId: currentCallSessionId,
+                        receiverId: userIdA,
                         type: 'ANSWER',
-                        sessionId: currentCallSessionId,
-                        sdp: answer
+                        payload: JSON.stringify(answer)
                     };
                     
-                    websocketB.send(JSON.stringify(answerMessage));
+                    stompClientB.publish({
+                        destination: '/app/webrtc/signaling',
+                        body: JSON.stringify(answerMessage)
+                    });
                     log(`User B sent answer`, 'success');
                 }
             } catch (error) {
@@ -500,7 +543,8 @@
         async function handleAnswer(message, user) {
             try {
                 if (user === 'A' && peerConnectionA) {
-                    await peerConnectionA.setRemoteDescription(message.sdp);
+                    const sdp = JSON.parse(message.payload);
+                    await peerConnectionA.setRemoteDescription(sdp);
                     log(`User A set remote answer`, 'success');
                 }
             } catch (error) {
@@ -512,8 +556,9 @@
         async function handleIceCandidate(message, user) {
             try {
                 const pc = user === 'A' ? peerConnectionA : peerConnectionB;
-                if (pc && message.candidate) {
-                    await pc.addIceCandidate(message.candidate);
+                if (pc && message.payload) {
+                    const candidate = JSON.parse(message.payload);
+                    await pc.addIceCandidate(candidate);
                     log(`User ${user} added ICE candidate`, 'info');
                 }
             } catch (error) {
@@ -561,14 +606,18 @@
             pc.onicecandidate = (event) => {
                 if (event.candidate) {
                     const message = {
+                        callSessionId: currentCallSessionId,
+                        receiverId: user === 'A' ? userIdB : userIdA,
                         type: 'ICE_CANDIDATE',
-                        sessionId: currentCallSessionId,
-                        candidate: event.candidate
+                        payload: JSON.stringify(event.candidate)
                     };
                     
-                    const ws = user === 'A' ? websocketA : websocketB;
-                    if (ws && ws.readyState === WebSocket.OPEN) {
-                        ws.send(JSON.stringify(message));
+                    const stompClient = user === 'A' ? stompClientA : stompClientB;
+                    if (stompClient && stompClient.connected) {
+                        stompClient.publish({
+                            destination: '/app/webrtc/signaling',
+                            body: JSON.stringify(message)
+                        });
                         log(`User ${user} sent ICE candidate: ${event.candidate.type}`, 'info');
                     }
                 }
@@ -628,8 +677,8 @@
         // Start call (User A)
         startCallA.onclick = async () => {
             try {
-                if (!websocketA || websocketA.readyState !== WebSocket.OPEN) {
-                    log('WebSocket not connected', 'error');
+                if (!stompClientA || !stompClientA.connected) {
+                    log('STOMP client not connected', 'error');
                     return;
                 }
                 
@@ -664,14 +713,18 @@
                     const result = await response.json();
                     currentCallSessionId = result.data.sessionId;
                     
-                    // Send offer via WebSocket
+                    // Send offer via STOMP
                     const offerMessage = {
+                        callSessionId: currentCallSessionId,
+                        receiverId: userIdB,
                         type: 'OFFER',
-                        sessionId: currentCallSessionId,
-                        sdp: offer
+                        payload: JSON.stringify(offer)
                     };
                     
-                    websocketA.send(JSON.stringify(offerMessage));
+                    stompClientA.publish({
+                        destination: '/app/webrtc/signaling',
+                        body: JSON.stringify(offerMessage)
+                    });
                     
                     updateStatus('statusA', 'Call initiated - Waiting for answer...', 'connecting');
                     updateCallInfo('callInfoA', `Calling ${targetPhoneA.value}...`, true);
@@ -877,11 +930,11 @@
             if (localStreamB) {
                 localStreamB.getTracks().forEach(track => track.stop());
             }
-            if (websocketA) {
-                websocketA.close();
+            if (stompClientA) {
+                stompClientA.deactivate();
             }
-            if (websocketB) {
-                websocketB.close();
+            if (stompClientB) {
+                stompClientB.deactivate();
             }
         };
     </script>

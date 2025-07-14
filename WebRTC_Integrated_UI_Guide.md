@@ -136,6 +136,25 @@ The interface provides real-time monitoring of:
 
 ## File Location
 
-The UI is located at: `src/main/resources/static/webrtc-ui.html`
+The UI is located at: `src/main/resources/static/index.html`
 
-Access via: `http://localhost:8080/webrtc-ui.html` 
+Access via: `http://localhost:8099/index.html`
+
+## Configuration
+
+The UI is configured to connect to `localhost:8099` by default (matching your backend server port). To change the server host, modify the `DEFAULT_HOST` variable in the JavaScript section of `index.html`:
+
+```javascript
+// Default to localhost for development, change as needed
+const DEFAULT_HOST = 'localhost:8099';
+```
+
+For production deployment, you can change this to your server's hostname or IP address.
+
+## Protocol Update
+
+The UI now uses **STOMP over WebSocket** instead of raw WebSocket connections, which matches your backend configuration:
+
+- **STOMP Client Libraries**: Uses SockJS and STOMP.js for reliable messaging
+- **Message Topics**: Subscribes to `/user/queue/call-notifications` and `/user/queue/signaling`
+- **Sending Messages**: Publishes to `/app/webrtc/signaling` destination 
