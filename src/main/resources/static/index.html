@@ -3,43 +3,66 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WebRTC Voice Call - Integrated UI</title>
+    <title>WebRTC Voice Call</title>
     <style>
         body {
             font-family: Arial, sans-serif;
-            max-width: 1200px;
+            max-width: 800px;
             margin: 0 auto;
             padding: 20px;
             background-color: #f5f5f5;
         }
         
-        .container {
-            display: flex;
-            gap: 20px;
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .user-card {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
             margin-bottom: 20px;
         }
         
-        .peer {
-            flex: 1;
-            background: white;
+        .user-info {
+            background: #f8f9fa;
             padding: 20px;
             border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
         }
         
-        .peer h2 {
-            color: #333;
-            margin-top: 0;
+        .call-section {
+            background: #e3f2fd;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .incoming-call {
+            background: #fff3e0;
+            border: 2px solid #ff9800;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        
+        .incoming-call.show {
+            display: block;
         }
         
         button {
             background-color: #007bff;
             color: white;
             border: none;
-            padding: 10px 15px;
-            border-radius: 4px;
+            padding: 12px 20px;
+            border-radius: 6px;
             cursor: pointer;
-            margin: 5px;
+            margin: 8px;
+            font-size: 14px;
+            min-width: 120px;
         }
         
         button:hover {
@@ -53,6 +76,8 @@
         
         .call-btn {
             background-color: #28a745;
+            font-size: 16px;
+            padding: 15px 30px;
         }
         
         .call-btn:hover {
@@ -61,6 +86,8 @@
         
         .hangup-btn {
             background-color: #dc3545;
+            font-size: 16px;
+            padding: 15px 30px;
         }
         
         .hangup-btn:hover {
@@ -69,27 +96,65 @@
         
         .answer-btn {
             background-color: #17a2b8;
+            font-size: 16px;
+            padding: 15px 30px;
         }
         
         .answer-btn:hover {
             background-color: #138496;
         }
         
+        .reject-btn {
+            background-color: #ffc107;
+            color: #212529;
+            font-size: 16px;
+            padding: 15px 30px;
+        }
+        
+        .reject-btn:hover {
+            background-color: #e0a800;
+        }
+        
+        .generate-btn {
+            background-color: #6f42c1;
+            font-size: 12px;
+            padding: 8px 15px;
+        }
+        
+        .generate-btn:hover {
+            background-color: #5a32a3;
+        }
+        
         input[type="text"] {
             width: 100%;
-            padding: 8px;
-            margin: 5px 0;
+            padding: 12px;
+            margin: 8px 0;
             border: 1px solid #ddd;
-            border-radius: 4px;
+            border-radius: 6px;
             box-sizing: border-box;
+            font-size: 14px;
+        }
+        
+        .uuid-input {
+            font-family: monospace;
+            font-size: 12px;
+        }
+        
+        label {
+            display: block;
+            margin-top: 15px;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
         }
         
         .status {
             background-color: #e9ecef;
-            padding: 10px;
-            border-radius: 4px;
-            margin: 10px 0;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 15px 0;
             font-weight: bold;
+            text-align: center;
         }
         
         .connected {
@@ -107,9 +172,32 @@
             color: #721c24;
         }
         
-        .incoming {
-            background-color: #cce5ff;
-            color: #004085;
+        .in-call {
+            background-color: #d1ecf1;
+            color: #0c5460;
+        }
+        
+        .audio-controls {
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        audio {
+            width: 100%;
+            margin: 10px 0;
+        }
+        
+        .call-info {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 15px 0;
+            text-align: center;
+            display: none;
+        }
+        
+        .call-info.show {
+            display: block;
         }
         
         .config {
@@ -118,50 +206,6 @@
             border-radius: 8px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
             margin-bottom: 20px;
-        }
-        
-        .config h3 {
-            margin-top: 0;
-        }
-        
-        .audio-controls {
-            margin: 10px 0;
-        }
-        
-        audio {
-            width: 100%;
-            margin: 10px 0;
-        }
-        
-        .user-info {
-            background: #f8f9fa;
-            padding: 10px;
-            border-radius: 4px;
-            margin: 10px 0;
-        }
-        
-        .call-info {
-            background: #e3f2fd;
-            padding: 10px;
-            border-radius: 4px;
-            margin: 10px 0;
-            font-size: 14px;
-        }
-        
-        .error {
-            background-color: #f8d7da;
-            color: #721c24;
-            padding: 10px;
-            border-radius: 4px;
-            margin: 10px 0;
-        }
-        
-        .success {
-            background-color: #d4edda;
-            color: #155724;
-            padding: 10px;
-            border-radius: 4px;
-            margin: 10px 0;
         }
         
         .logs {
@@ -198,10 +242,38 @@
         .log-success {
             color: #28a745;
         }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        
+        .input-group input {
+            flex: 1;
+            margin: 0;
+        }
+        
+        .input-group button {
+            margin: 0;
+            height: fit-content;
+        }
+        
+        .button-row {
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .hidden {
+            display: none;
+        }
     </style>
 </head>
 <body>
-    <h1>WebRTC Voice Call - Integrated UI</h1>
+    <div class="header">
+        <h1>WebRTC Voice Call</h1>
+        <p>Make and receive voice calls using WebRTC</p>
+    </div>
     
     <div class="config">
         <h3>TURN Server Configuration</h3>
@@ -209,62 +281,74 @@
         <p><strong>Username:</strong> admin</p>
         <p><strong>Password:</strong> admin</p>
         <p><strong>Protocol:</strong> UDP/TCP</p>
-        <div class="success" id="wsStatus" style="display: none;"></div>
-        <div class="error" id="wsError" style="display: none;"></div>
+        <div class="status connected" id="wsStatus" style="display: none;"></div>
+        <div class="status disconnected" id="wsError" style="display: none;"></div>
     </div>
     
-    <div class="container">
-        <div class="peer">
-            <h2>User A (Caller)</h2>
-            <div class="user-info">
-                <label>Your Phone Number:</label>
-                <input type="text" id="phoneNumberA" placeholder="e.g. +84123456789" value="+84123456789">
-                <label>Call To:</label>
-                <input type="text" id="targetPhoneA" placeholder="e.g. +84987654321" value="+84987654321">
+    <div class="user-card">
+        <h2>Your Profile</h2>
+        <div class="user-info">
+            <label>Your User ID (UUID):</label>
+            <div class="input-group">
+                <input type="text" id="userId" class="uuid-input" placeholder="Generate UUID first" readonly>
+                <button id="generateUserId" class="generate-btn">Generate</button>
             </div>
             
-            <div class="audio-controls">
-                <audio id="localAudioA" autoplay muted></audio>
-                <audio id="remoteAudioA" autoplay></audio>
-            </div>
-            
-            <div class="status" id="statusA">Ready to call</div>
-            <div class="call-info" id="callInfoA" style="display: none;"></div>
-            
-            <button id="startCallA" class="call-btn">Start Call</button>
-            <button id="hangupA" class="hangup-btn" disabled>Hang Up</button>
+            <label>Your Phone Number:</label>
+            <input type="text" id="phoneNumber" placeholder="e.g. +84123456789" value="+84123456789">
         </div>
         
-        <div class="peer">
-            <h2>User B (Callee)</h2>
-            <div class="user-info">
-                <label>Your Phone Number:</label>
-                <input type="text" id="phoneNumberB" placeholder="e.g. +84987654321" value="+84987654321">
-            </div>
-            
-            <div class="audio-controls">
-                <audio id="localAudioB" autoplay muted></audio>
-                <audio id="remoteAudioB" autoplay></audio>
-            </div>
-            
-            <div class="status" id="statusB">Waiting for call</div>
-            <div class="call-info" id="callInfoB" style="display: none;"></div>
-            
-            <button id="answerCallB" class="answer-btn" disabled>Answer Call</button>
-            <button id="rejectCallB" class="hangup-btn" disabled>Reject Call</button>
-            <button id="hangupB" class="hangup-btn" disabled>Hang Up</button>
+        <div class="status" id="connectionStatus">Generate UUID to connect</div>
+    </div>
+    
+    <!-- Incoming Call Notification -->
+    <div class="incoming-call" id="incomingCall">
+        <h3>📞 Incoming Call</h3>
+        <p id="incomingCallInfo">Incoming call from unknown caller</p>
+        <div class="button-row">
+            <button id="answerCall" class="answer-btn">Answer</button>
+            <button id="rejectCall" class="reject-btn">Reject</button>
+        </div>
+    </div>
+    
+    <!-- Make Call Section -->
+    <div class="call-section">
+        <h3>Make a Call</h3>
+        <label>Call To (User ID):</label>
+        <input type="text" id="targetUserId" class="uuid-input" placeholder="Enter recipient's UUID">
+        
+        <label>Call To (Phone Number):</label>
+        <input type="text" id="targetPhone" placeholder="e.g. +84987654321" value="+84987654321">
+        
+        <div class="button-row">
+            <button id="startCall" class="call-btn" disabled>Start Call</button>
+        </div>
+    </div>
+    
+    <!-- Call Info -->
+    <div class="call-info" id="callInfo">
+        <p id="callInfoText">Call information will appear here</p>
+    </div>
+    
+    <!-- Audio Controls -->
+    <div class="audio-controls">
+        <audio id="localAudio" autoplay muted></audio>
+        <audio id="remoteAudio" autoplay></audio>
+        
+        <div class="button-row" id="callControls" style="display: none;">
+            <button id="hangupCall" class="hangup-btn">Hang Up</button>
         </div>
     </div>
     
     <div class="config">
         <h3>Instructions:</h3>
         <ol>
-            <li><strong>Enter phone numbers</strong> for both users</li>
-            <li><strong>User A:</strong> Click "Start Call" to initiate a call</li>
-            <li><strong>User B:</strong> Will automatically receive incoming call notification</li>
-            <li><strong>User B:</strong> Click "Answer Call" to accept or "Reject Call" to decline</li>
-            <li><strong>Talk!</strong> You should now hear each other's audio</li>
-            <li><strong>Either user:</strong> Click "Hang Up" to end the call</li>
+            <li><strong>Generate UUID:</strong> Click "Generate" to create your unique user ID</li>
+            <li><strong>Enter phone number:</strong> Add your phone number (for display purposes)</li>
+            <li><strong>Wait for connection:</strong> System will connect to WebRTC service</li>
+            <li><strong>To make a call:</strong> Enter recipient's UUID and click "Start Call"</li>
+            <li><strong>To receive calls:</strong> Share your UUID with others so they can call you</li>
+            <li><strong>During call:</strong> Use "Hang Up" to end the call</li>
         </ol>
     </div>
     
@@ -278,11 +362,10 @@
     <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
     
     <script>
-        // WebSocket and API configuration
-        // Default to localhost for development, change as needed
-        const DEFAULT_HOST = 'localhost:8099';
-        const WS_BASE_URL = `http://${DEFAULT_HOST}/ws`;
-        const API_BASE_URL = `http://${DEFAULT_HOST}/api/v1/webrtc`;
+        // Configuration - Auto-detect host
+        const DEFAULT_HOST = window.location.host || 'localhost:8099';
+        const WS_BASE_URL = `${window.location.protocol}//${DEFAULT_HOST}/ws`;
+        const API_BASE_URL = `${window.location.protocol}//${DEFAULT_HOST}/v1/webrtc`;
         
         // TURN server configuration
         const turnConfig = {
@@ -299,35 +382,50 @@
         };
 
         // Global variables
-        let stompClientA = null;
-        let stompClientB = null;
-        let peerConnectionA = null;
-        let peerConnectionB = null;
-        let localStreamA = null;
-        let localStreamB = null;
+        let stompClient = null;
+        let peerConnection = null;
+        let localStream = null;
         let currentCallSessionId = null;
-        let userIdA = null;
-        let userIdB = null;
+        let isInCall = false;
+        let isCaller = false;
 
         // DOM elements
-        const statusA = document.getElementById('statusA');
-        const statusB = document.getElementById('statusB');
-        const callInfoA = document.getElementById('callInfoA');
-        const callInfoB = document.getElementById('callInfoB');
-        const startCallA = document.getElementById('startCallA');
-        const answerCallB = document.getElementById('answerCallB');
-        const rejectCallB = document.getElementById('rejectCallB');
-        const hangupA = document.getElementById('hangupA');
-        const hangupB = document.getElementById('hangupB');
-        const phoneNumberA = document.getElementById('phoneNumberA');
-        const phoneNumberB = document.getElementById('phoneNumberB');
-        const targetPhoneA = document.getElementById('targetPhoneA');
-        const localAudioA = document.getElementById('localAudioA');
-        const remoteAudioA = document.getElementById('remoteAudioA');
-        const localAudioB = document.getElementById('localAudioB');
-        const remoteAudioB = document.getElementById('remoteAudioB');
+        const userId = document.getElementById('userId');
+        const phoneNumber = document.getElementById('phoneNumber');
+        const targetUserId = document.getElementById('targetUserId');
+        const targetPhone = document.getElementById('targetPhone');
+        const generateUserId = document.getElementById('generateUserId');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const startCall = document.getElementById('startCall');
+        const answerCall = document.getElementById('answerCall');
+        const rejectCall = document.getElementById('rejectCall');
+        const hangupCall = document.getElementById('hangupCall');
+        const incomingCall = document.getElementById('incomingCall');
+        const incomingCallInfo = document.getElementById('incomingCallInfo');
+        const callInfo = document.getElementById('callInfo');
+        const callInfoText = document.getElementById('callInfoText');
+        const callControls = document.getElementById('callControls');
+        const localAudio = document.getElementById('localAudio');
+        const remoteAudio = document.getElementById('remoteAudio');
         const wsStatus = document.getElementById('wsStatus');
         const wsError = document.getElementById('wsError');
+
+        // UUID generation function
+        function generateUUID() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                var r = Math.random() * 16 | 0,
+                    v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // Generate UUID
+        generateUserId.onclick = () => {
+            const uuid = generateUUID();
+            userId.value = uuid;
+            log(`Generated UUID: ${uuid}`, 'success');
+            initializeAudio();
+        };
 
         // Logging function
         function log(message, type = 'info') {
@@ -345,328 +443,336 @@
             document.getElementById('logContent').innerHTML = '';
         }
 
-        // Initialize STOMP WebSocket connections
-        function initializeWebSockets() {
-            // Generate user IDs for this session
-            userIdA = 'user-a-' + Math.random().toString(36).substr(2, 9);
-            userIdB = 'user-b-' + Math.random().toString(36).substr(2, 9);
+        // Initialize audio stream
+        async function initializeAudio() {
+            if (!userId.value) {
+                log('User ID must be generated before initializing audio', 'error');
+                return;
+            }
             
-            // STOMP Client for User A
-            const socketA = new SockJS(WS_BASE_URL);
-            stompClientA = new StompJs.Client({
-                webSocketFactory: () => socketA,
-                debug: (str) => log(`User A STOMP: ${str}`, 'info'),
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: true, 
+                    video: false 
+                });
+                localAudio.srcObject = localStream;
+                log('Audio initialized successfully', 'success');
+                
+                updateStatus('Audio ready - Connecting...', 'connecting');
+                initializeWebSocket();
+                
+            } catch (error) {
+                log(`Error accessing audio: ${error}`, 'error');
+                updateStatus('Audio access denied', 'disconnected');
+                showWSStatus('Audio access required for calls', 'error');
+            }
+        }
+
+        // Initialize WebSocket connection
+        function initializeWebSocket() {
+            if (!userId.value) {
+                log('User ID must be generated before connecting', 'error');
+                return;
+            }
+            
+            const socket = new SockJS(`${WS_BASE_URL}?userId=${userId.value}`);
+            stompClient = new StompJs.Client({
+                webSocketFactory: () => socket,
+                debug: (str) => log(`STOMP: ${str}`, 'info'),
                 onConnect: () => {
-                    log(`User A STOMP connected`, 'success');
-                    updateStatus('statusA', 'Connected - Ready to call', 'connected');
-                    updateWSStatus('WebSocket connections established', 'success');
+                    log(`Connected with UUID: ${userId.value}`, 'success');
+                    updateStatus('Connected - Ready to make/receive calls', 'connected');
+                    showWSStatus('WebSocket connection established', 'success');
+                    startCall.disabled = false;
                     
                     // Subscribe to call notifications
-                    stompClientA.subscribe('/user/queue/call-notifications', (message) => {
+                    stompClient.subscribe('/user/queue/call-notifications', (message) => {
                         const notification = JSON.parse(message.body);
-                        handleCallNotification(notification, 'A');
+                        handleCallNotification(notification);
                     });
                     
                     // Subscribe to signaling messages
-                    stompClientA.subscribe('/user/queue/signaling', (message) => {
+                    stompClient.subscribe('/user/queue/signaling', (message) => {
                         const signalingMessage = JSON.parse(message.body);
-                        handleSignalingMessage(signalingMessage, 'A');
+                        handleSignalingMessage(signalingMessage);
                     });
                 },
                 onDisconnect: () => {
-                    log(`User A STOMP disconnected`, 'error');
-                    updateStatus('statusA', 'WebSocket disconnected', 'disconnected');
+                    log('WebSocket disconnected', 'error');
+                    updateStatus('WebSocket disconnected', 'disconnected');
+                    startCall.disabled = true;
                 },
                 onStompError: (frame) => {
-                    log(`User A STOMP error: ${frame.headers['message']}`, 'error');
-                    updateWSStatus('WebSocket connection failed', 'error');
+                    log(`WebSocket error: ${frame.headers['message']}`, 'error');
+                    showWSStatus('WebSocket connection failed', 'error');
                 }
             });
             
-            // STOMP Client for User B
-            const socketB = new SockJS(WS_BASE_URL);
-            stompClientB = new StompJs.Client({
-                webSocketFactory: () => socketB,
-                debug: (str) => log(`User B STOMP: ${str}`, 'info'),
-                onConnect: () => {
-                    log(`User B STOMP connected`, 'success');
-                    updateStatus('statusB', 'Connected - Waiting for call', 'connected');
-                    
-                    // Subscribe to call notifications
-                    stompClientB.subscribe('/user/queue/call-notifications', (message) => {
-                        const notification = JSON.parse(message.body);
-                        handleCallNotification(notification, 'B');
-                    });
-                    
-                    // Subscribe to signaling messages
-                    stompClientB.subscribe('/user/queue/signaling', (message) => {
-                        const signalingMessage = JSON.parse(message.body);
-                        handleSignalingMessage(signalingMessage, 'B');
-                    });
-                },
-                onDisconnect: () => {
-                    log(`User B STOMP disconnected`, 'error');
-                    updateStatus('statusB', 'WebSocket disconnected', 'disconnected');
-                },
-                onStompError: (frame) => {
-                    log(`User B STOMP error: ${frame.headers['message']}`, 'error');
-                }
-            });
-            
-            // Connect both clients
-            stompClientA.activate();
-            stompClientB.activate();
+            stompClient.activate();
         }
 
         // Handle call notifications
-        function handleCallNotification(notification, user) {
-            log(`User ${user} received call notification: ${notification.type}`, 'info');
+        function handleCallNotification(notification) {
+            log(`Received call notification: ${notification.type}`, 'info');
             
             switch (notification.type) {
-                case 'INCOMING_CALL':
-                    handleIncomingCall(notification, user);
+                case 'CALL_INVITATION':
+                    handleIncomingCall(notification);
                     break;
-                case 'CALL_ACCEPTED':
-                    handleCallAccepted(notification, user);
-                    break;
-                case 'CALL_REJECTED':
-                    handleCallRejected(notification, user);
-                    break;
-                case 'CALL_ENDED':
-                    handleCallEnded(notification, user);
+                case 'CALL_STATUS_UPDATE':
+                    handleCallStatusUpdate(notification);
                     break;
                 default:
                     log(`Unknown call notification type: ${notification.type}`, 'error');
             }
         }
-        
+
+        // Handle incoming call
+        function handleIncomingCall(notification) {
+            if (isInCall) {
+                log('Already in a call, rejecting incoming call', 'info');
+                return;
+            }
+            
+            currentCallSessionId = notification.callSessionId;
+            isCaller = false; // Mark as callee
+            const callerInfo = notification.callerId || 'Unknown caller';
+            
+            incomingCallInfo.textContent = `Incoming call from ${callerInfo}`;
+            incomingCall.classList.add('show');
+            updateStatus('Incoming call...', 'connecting');
+            
+            // Create peer connection for incoming call
+            if (!peerConnection) {
+                peerConnection = createPeerConnection();
+                if (localStream) {
+                    localStream.getTracks().forEach(track => {
+                        peerConnection.addTrack(track, localStream);
+                    });
+                }
+                log('Created peer connection for incoming call (callee)', 'success');
+            }
+            
+            log(`Incoming call - Session ID: ${currentCallSessionId}, Caller: ${callerInfo}`, 'info');
+        }
+
+        // Handle call status updates
+        function handleCallStatusUpdate(notification) {
+            log(`Call status update: ${notification.status}`, 'info');
+            
+            switch (notification.status) {
+                case 'ACCEPTED':
+                    updateStatus('Call accepted - Setting up connection...', 'connecting');
+                    showCallInfo('Call accepted - Connecting...', true);
+                    break;
+                case 'REJECTED':
+                    updateStatus('Call rejected', 'disconnected');
+                    showCallInfo('Call rejected', true);
+                    resetCallState();
+                    break;
+                case 'ENDED':
+                    updateStatus('Call ended', 'disconnected');
+                    showCallInfo('Call ended by other party', true);
+                    resetCallState();
+                    break;
+                default:
+                    log(`Unknown call status: ${notification.status}`, 'info');
+            }
+        }
+
         // Handle signaling messages
-        function handleSignalingMessage(message, user) {
-            log(`User ${user} received signaling: ${message.type}`, 'info');
+        function handleSignalingMessage(message) {
+            // Check if this is a wrapper message from WebSocketNotificationService
+            if (message.type === 'SIGNALING_MESSAGE') {
+                const actualSignalingType = message.signalingType;
+                const actualMessage = {
+                    type: actualSignalingType,
+                    payload: message.payload,
+                    callSessionId: message.callSessionId,
+                    senderId: message.senderId
+                };
+                log(`Received wrapped signaling: ${actualSignalingType}`, 'info');
+                handleSignalingMessage(actualMessage);
+                return;
+            }
+            
+            log(`Received signaling: ${message.type}`, 'info');
             
             switch (message.type) {
                 case 'OFFER':
-                    handleOffer(message, user);
+                    handleOffer(message);
                     break;
                 case 'ANSWER':
-                    handleAnswer(message, user);
+                    handleAnswer(message);
                     break;
                 case 'ICE_CANDIDATE':
-                    handleIceCandidate(message, user);
+                    handleIceCandidate(message);
                     break;
                 default:
                     log(`Unknown signaling message type: ${message.type}`, 'error');
             }
         }
 
-        // Handle incoming call
-        function handleIncomingCall(message, user) {
-            if (user === 'B') {
-                currentCallSessionId = message.sessionId;
-                updateStatus('statusB', 'Incoming call...', 'incoming');
-                updateCallInfo('callInfoB', `Incoming call from ${message.callerPhone}`, true);
-                
-                answerCallB.disabled = false;
-                rejectCallB.disabled = false;
-                
-                log(`Incoming call from ${message.callerPhone} to ${message.calleePhone}`, 'info');
-            }
-        }
-
-        // Handle call accepted
-        function handleCallAccepted(message, user) {
-            if (user === 'A') {
-                updateStatus('statusA', 'Call accepted - Setting up connection...', 'connecting');
-                updateCallInfo('callInfoA', `Call accepted by ${message.calleePhone}`, true);
-                log(`Call accepted by ${message.calleePhone}`, 'success');
-            }
-        }
-
-        // Handle call rejected
-        function handleCallRejected(message, user) {
-            if (user === 'A') {
-                updateStatus('statusA', 'Call rejected', 'disconnected');
-                updateCallInfo('callInfoA', `Call rejected by ${message.calleePhone}`, true);
-                resetCallState('A');
-                log(`Call rejected by ${message.calleePhone}`, 'error');
-            }
-        }
-
-        // Handle call ended
-        function handleCallEnded(message, user) {
-            updateStatus(user === 'A' ? 'statusA' : 'statusB', 'Call ended', 'disconnected');
-            updateCallInfo(user === 'A' ? 'callInfoA' : 'callInfoB', 'Call ended by other party', true);
-            resetCallState(user);
-            log(`Call ended by other party`, 'info');
-        }
-
         // Handle WebRTC offer
-        async function handleOffer(message, user) {
+        async function handleOffer(message) {
             try {
-                const peer = user === 'A' ? 'A' : 'B';
-                const pc = user === 'A' ? peerConnectionA : peerConnectionB;
-                
-                if (!pc) {
-                    log(`No peer connection available for user ${user}`, 'error');
+                if (!peerConnection) {
+                    log('No peer connection available - this should not happen!', 'error');
                     return;
                 }
                 
-                const sdp = JSON.parse(message.payload);
-                await pc.setRemoteDescription(sdp);
-                log(`User ${user} set remote offer`, 'success');
+                if (isCaller) {
+                    log('Received OFFER but we are the caller - ignoring', 'error');
+                    return;
+                }
                 
-                if (user === 'B') {
-                    // Generate answer
-                    const answer = await pc.createAnswer();
-                    await pc.setLocalDescription(answer);
-                    
-                    // Send answer via STOMP
-                    const answerMessage = {
-                        callSessionId: currentCallSessionId,
-                        receiverId: userIdA,
-                        type: 'ANSWER',
-                        payload: JSON.stringify(answer)
-                    };
-                    
-                    stompClientB.publish({
+                log(`Processing OFFER as callee - PC state: ${peerConnection.signalingState}`, 'info');
+                log(`Session ID: ${message.callSessionId || currentCallSessionId}`, 'info');
+                
+                const sdp = JSON.parse(message.payload);
+                await peerConnection.setRemoteDescription(sdp);
+                log(`Set remote offer successfully - New PC state: ${peerConnection.signalingState}`, 'success');
+                
+                // Generate answer
+                const answer = await peerConnection.createAnswer();
+                await peerConnection.setLocalDescription(answer);
+                log(`Created and set local answer - PC state: ${peerConnection.signalingState}`, 'success');
+                
+                // Send answer via STOMP
+                const answerMessage = {
+                    callSessionId: currentCallSessionId,
+                    receiverId: message.senderId,
+                    type: 'ANSWER',
+                    payload: JSON.stringify(answer)
+                };
+                
+                if (stompClient && stompClient.connected) {
+                    stompClient.publish({
                         destination: '/app/webrtc/signaling',
                         body: JSON.stringify(answerMessage)
                     });
-                    log(`User B sent answer`, 'success');
+                    log('Sent answer via WebSocket', 'success');
+                } else {
+                    log('STOMP client not connected, cannot send answer', 'error');
                 }
+                
             } catch (error) {
-                log(`Error handling offer for user ${user}: ${error}`, 'error');
+                log(`Error handling offer: ${error.message}`, 'error');
+                console.error('Detailed error:', error);
             }
         }
 
         // Handle WebRTC answer
-        async function handleAnswer(message, user) {
+        async function handleAnswer(message) {
             try {
-                if (user === 'A' && peerConnectionA) {
-                    const sdp = JSON.parse(message.payload);
-                    await peerConnectionA.setRemoteDescription(sdp);
-                    log(`User A set remote answer`, 'success');
+                if (!peerConnection) {
+                    log('No peer connection available for answer', 'error');
+                    return;
                 }
+                
+                if (!isCaller) {
+                    log('Received ANSWER but we are the callee - ignoring', 'error');
+                    return;
+                }
+                
+                log(`Processing ANSWER as caller - PC state: ${peerConnection.signalingState}`, 'info');
+                
+                if (peerConnection.signalingState !== 'have-local-offer') {
+                    log(`Cannot set remote answer - PC state is ${peerConnection.signalingState}, expected 'have-local-offer'`, 'error');
+                    return;
+                }
+                
+                const sdp = JSON.parse(message.payload);
+                await peerConnection.setRemoteDescription(sdp);
+                log(`Set remote answer successfully - New PC state: ${peerConnection.signalingState}`, 'success');
+                
             } catch (error) {
-                log(`Error handling answer for user ${user}: ${error}`, 'error');
+                log(`Error handling answer: ${error.message}`, 'error');
+                console.error('Detailed error:', error);
             }
         }
 
         // Handle ICE candidate
-        async function handleIceCandidate(message, user) {
+        async function handleIceCandidate(message) {
             try {
-                const pc = user === 'A' ? peerConnectionA : peerConnectionB;
-                if (pc && message.payload) {
+                if (peerConnection && message.payload) {
                     const candidate = JSON.parse(message.payload);
-                    await pc.addIceCandidate(candidate);
-                    log(`User ${user} added ICE candidate`, 'info');
+                    await peerConnection.addIceCandidate(candidate);
+                    log('Added ICE candidate', 'info');
                 }
             } catch (error) {
-                log(`Error adding ICE candidate for user ${user}: ${error}`, 'error');
-            }
-        }
-
-        // Initialize audio streams
-        async function initializeAudio() {
-            try {
-                // Get audio stream for User A
-                localStreamA = await navigator.mediaDevices.getUserMedia({ 
-                    audio: true, 
-                    video: false 
-                });
-                localAudioA.srcObject = localStreamA;
-                log('User A audio initialized', 'success');
-                
-                // Get audio stream for User B
-                localStreamB = await navigator.mediaDevices.getUserMedia({ 
-                    audio: true, 
-                    video: false 
-                });
-                localAudioB.srcObject = localStreamB;
-                log('User B audio initialized', 'success');
-                
-                updateStatus('statusA', 'Audio ready - Connecting...', 'connecting');
-                updateStatus('statusB', 'Audio ready - Connecting...', 'connecting');
-                
-                // Initialize WebSocket connections after audio is ready
-                initializeWebSockets();
-                
-            } catch (error) {
-                log(`Error accessing audio: ${error}`, 'error');
-                updateStatus('statusA', 'Audio access denied', 'disconnected');
-                updateStatus('statusB', 'Audio access denied', 'disconnected');
-                updateWSStatus('Audio access required for calls', 'error');
+                log(`Error adding ICE candidate: ${error.message}`, 'error');
             }
         }
 
         // Create peer connection
-        function createPeerConnection(user) {
+        function createPeerConnection() {
             const pc = new RTCPeerConnection(turnConfig);
             
             pc.onicecandidate = (event) => {
                 if (event.candidate) {
                     const message = {
                         callSessionId: currentCallSessionId,
-                        receiverId: user === 'A' ? userIdB : userIdA,
+                        receiverId: targetUserId.value || currentCallSessionId, // Will be updated with proper target
                         type: 'ICE_CANDIDATE',
                         payload: JSON.stringify(event.candidate)
                     };
                     
-                    const stompClient = user === 'A' ? stompClientA : stompClientB;
                     if (stompClient && stompClient.connected) {
                         stompClient.publish({
                             destination: '/app/webrtc/signaling',
                             body: JSON.stringify(message)
                         });
-                        log(`User ${user} sent ICE candidate: ${event.candidate.type}`, 'info');
+                        log(`Sent ICE candidate: ${event.candidate.type}`, 'info');
                     }
                 }
             };
             
             pc.ontrack = (event) => {
-                log(`User ${user} received remote stream`, 'success');
-                if (user === 'A') {
-                    remoteAudioA.srcObject = event.streams[0];
-                } else {
-                    remoteAudioB.srcObject = event.streams[0];
-                }
+                log('Received remote stream', 'success');
+                remoteAudio.srcObject = event.streams[0];
             };
             
             pc.onconnectionstatechange = () => {
-                log(`User ${user} connection state: ${pc.connectionState}`, 'info');
-                const statusElement = user === 'A' ? 'statusA' : 'statusB';
+                log(`Connection state: ${pc.connectionState}`, 'info');
                 
                 switch (pc.connectionState) {
                     case 'connected':
-                        updateStatus(statusElement, 'Connected - Call active!', 'connected');
+                        updateStatus('Connected - Call active!', 'in-call');
+                        isInCall = true;
+                        showCallControls(true);
                         break;
                     case 'connecting':
-                        updateStatus(statusElement, 'Connecting...', 'connecting');
+                        updateStatus('Connecting...', 'connecting');
                         break;
                     case 'disconnected':
                     case 'failed':
-                        updateStatus(statusElement, 'Connection lost', 'disconnected');
+                        updateStatus('Connection lost', 'disconnected');
+                        resetCallState();
                         break;
                 }
             };
             
             pc.oniceconnectionstatechange = () => {
-                log(`User ${user} ICE connection state: ${pc.iceConnectionState}`, 'info');
-                const statusElement = user === 'A' ? 'statusA' : 'statusB';
+                log(`ICE connection state: ${pc.iceConnectionState}`, 'info');
                 
                 switch (pc.iceConnectionState) {
                     case 'connected':
                     case 'completed':
-                        updateStatus(statusElement, 'Connected - Call active!', 'connected');
+                        updateStatus('Connected - Call active!', 'in-call');
+                        isInCall = true;
+                        showCallControls(true);
                         break;
                     case 'checking':
-                        updateStatus(statusElement, 'Checking connectivity...', 'connecting');
+                        updateStatus('Checking connectivity...', 'connecting');
                         break;
                     case 'failed':
-                        updateStatus(statusElement, 'Connection failed - Check TURN server', 'disconnected');
+                        updateStatus('Connection failed - Check TURN server', 'disconnected');
+                        resetCallState();
                         break;
                     case 'disconnected':
-                        updateStatus(statusElement, 'Connection lost', 'disconnected');
+                        updateStatus('Connection lost', 'disconnected');
+                        resetCallState();
                         break;
                 }
             };
@@ -674,112 +780,123 @@
             return pc;
         }
 
-        // Start call (User A)
-        startCallA.onclick = async () => {
+        // Start call
+        startCall.onclick = async () => {
             try {
-                if (!stompClientA || !stompClientA.connected) {
-                    log('STOMP client not connected', 'error');
+                if (!stompClient || !stompClient.connected) {
+                    log('Not connected to WebSocket', 'error');
                     return;
                 }
                 
-                updateStatus('statusA', 'Initiating call...', 'connecting');
+                if (!targetUserId.value) {
+                    log('Target User ID is required', 'error');
+                    alert('Please enter the recipient\'s User ID');
+                    return;
+                }
+                
+                if (isInCall) {
+                    log('Already in a call', 'error');
+                    return;
+                }
+                
+                updateStatus('Initiating call...', 'connecting');
+                isCaller = true; // Mark as caller
                 
                 // Create peer connection
-                peerConnectionA = createPeerConnection('A');
+                peerConnection = createPeerConnection();
+                log('Created peer connection for outgoing call (caller)', 'success');
                 
                 // Add local stream
-                localStreamA.getTracks().forEach(track => {
-                    peerConnectionA.addTrack(track, localStreamA);
-                });
+                if (localStream) {
+                    localStream.getTracks().forEach(track => {
+                        peerConnection.addTrack(track, localStream);
+                    });
+                }
                 
                 // Create offer
-                const offer = await peerConnectionA.createOffer();
-                await peerConnectionA.setLocalDescription(offer);
+                log(`Creating offer - PC state: ${peerConnection.signalingState}`, 'info');
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                log(`Created and set local offer - PC state: ${peerConnection.signalingState}`, 'success');
                 
                 // Initiate call via API
-                const response = await fetch(`${API_BASE_URL}/initiate`, {
+                const response = await fetch(`${API_BASE_URL}/call/initiate`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'X-Identity-Id': userId.value,
                     },
                     body: JSON.stringify({
-                        callerPhone: phoneNumberA.value,
-                        calleePhone: targetPhoneA.value,
+                        calleeId: targetUserId.value,
                         callType: 'VOICE'
                     })
                 });
                 
                 if (response.ok) {
                     const result = await response.json();
-                    currentCallSessionId = result.data.sessionId;
+                    currentCallSessionId = result.data.callSessionId;
                     
                     // Send offer via STOMP
                     const offerMessage = {
                         callSessionId: currentCallSessionId,
-                        receiverId: userIdB,
+                        receiverId: targetUserId.value,
                         type: 'OFFER',
                         payload: JSON.stringify(offer)
                     };
                     
-                    stompClientA.publish({
+                    stompClient.publish({
                         destination: '/app/webrtc/signaling',
                         body: JSON.stringify(offerMessage)
                     });
                     
-                    updateStatus('statusA', 'Call initiated - Waiting for answer...', 'connecting');
-                    updateCallInfo('callInfoA', `Calling ${targetPhoneA.value}...`, true);
+                    updateStatus('Call initiated - Waiting for answer...', 'connecting');
+                    showCallInfo(`Calling ${targetPhone.value || targetUserId.value}...`, true);
                     
-                    startCallA.disabled = true;
-                    hangupA.disabled = false;
+                    startCall.disabled = true;
+                    showCallControls(true);
                     
-                    log(`Call initiated to ${targetPhoneA.value}`, 'success');
+                    log(`Call initiated to ${targetUserId.value}`, 'success');
                 } else {
                     const error = await response.text();
                     log(`Failed to initiate call: ${error}`, 'error');
-                    updateStatus('statusA', 'Failed to initiate call', 'disconnected');
+                    updateStatus('Failed to initiate call', 'disconnected');
+                    resetCallState();
                 }
                 
             } catch (error) {
-                log(`Error starting call: ${error}`, 'error');
-                updateStatus('statusA', 'Error starting call', 'disconnected');
+                log(`Error starting call: ${error.message}`, 'error');
+                updateStatus('Error starting call', 'disconnected');
+                resetCallState();
             }
         };
 
-        // Answer call (User B)
-        answerCallB.onclick = async () => {
+        // Answer call
+        answerCall.onclick = async () => {
             try {
                 if (!currentCallSessionId) {
                     log('No active call session', 'error');
                     return;
                 }
                 
-                // Create peer connection
-                peerConnectionB = createPeerConnection('B');
-                
-                // Add local stream
-                localStreamB.getTracks().forEach(track => {
-                    peerConnectionB.addTrack(track, localStreamB);
-                });
-                
                 // Accept call via API
                 const response = await fetch(`${API_BASE_URL}/call-action`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'X-Identity-Id': userId.value,
                     },
                     body: JSON.stringify({
-                        sessionId: currentCallSessionId,
-                        action: 'ACCEPT'
+                        callSessionId: currentCallSessionId,
+                        action: 'ACCEPTED'
                     })
                 });
                 
                 if (response.ok) {
-                    updateStatus('statusB', 'Call accepted - Setting up connection...', 'connecting');
-                    updateCallInfo('callInfoB', 'Call accepted - Connecting...', true);
-                    
-                    answerCallB.disabled = true;
-                    rejectCallB.disabled = true;
-                    hangupB.disabled = false;
+                    updateStatus('Call accepted - Setting up connection...', 'connecting');
+                    showCallInfo('Call accepted - Connecting...', true);
+                    hideIncomingCall();
+                    showCallControls(true);
+                    isInCall = true;
                     
                     log('Call accepted', 'success');
                 } else {
@@ -788,13 +905,13 @@
                 }
                 
             } catch (error) {
-                log(`Error answering call: ${error}`, 'error');
-                updateStatus('statusB', 'Error answering call', 'disconnected');
+                log(`Error answering call: ${error.message}`, 'error');
+                updateStatus('Error answering call', 'disconnected');
             }
         };
 
-        // Reject call (User B)
-        rejectCallB.onclick = async () => {
+        // Reject call
+        rejectCall.onclick = async () => {
             try {
                 if (!currentCallSessionId) {
                     log('No active call session', 'error');
@@ -806,17 +923,18 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'X-Identity-Id': userId.value,
                     },
                     body: JSON.stringify({
-                        sessionId: currentCallSessionId,
-                        action: 'REJECT'
+                        callSessionId: currentCallSessionId,
+                        action: 'REJECTED'
                     })
                 });
                 
                 if (response.ok) {
-                    updateStatus('statusB', 'Call rejected', 'disconnected');
-                    updateCallInfo('callInfoB', 'Call rejected', true);
-                    resetCallState('B');
+                    updateStatus('Call rejected', 'disconnected');
+                    showCallInfo('Call rejected', true);
+                    resetCallState();
                     log('Call rejected', 'info');
                 } else {
                     const error = await response.text();
@@ -824,15 +942,12 @@
                 }
                 
             } catch (error) {
-                log(`Error rejecting call: ${error}`, 'error');
+                log(`Error rejecting call: ${error.message}`, 'error');
             }
         };
 
-        // Hang up functions
-        hangupA.onclick = () => hangup('A');
-        hangupB.onclick = () => hangup('B');
-
-        async function hangup(user) {
+        // Hang up call
+        hangupCall.onclick = async () => {
             try {
                 if (currentCallSessionId) {
                     // End call via API
@@ -840,72 +955,73 @@
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
+                            'X-Identity-Id': userId.value,
                         },
                         body: JSON.stringify({
-                            sessionId: currentCallSessionId,
-                            action: 'END'
+                            callSessionId: currentCallSessionId,
+                            action: 'ENDED'
                         })
                     });
                     
                     if (response.ok) {
-                        log(`User ${user} ended the call`, 'info');
+                        log('Call ended', 'info');
                     }
                 }
                 
-                resetCallState(user);
+                resetCallState();
                 
             } catch (error) {
-                log(`Error hanging up: ${error}`, 'error');
-                resetCallState(user);
+                log(`Error hanging up: ${error.message}`, 'error');
+                resetCallState();
             }
-        }
+        };
 
         // Reset call state
-        function resetCallState(user) {
-            if (user === 'A') {
-                if (peerConnectionA) {
-                    peerConnectionA.close();
-                    peerConnectionA = null;
-                }
-                updateStatus('statusA', 'Ready to call', 'connected');
-                updateCallInfo('callInfoA', '', false);
-                startCallA.disabled = false;
-                hangupA.disabled = true;
-                remoteAudioA.srcObject = null;
-            } else {
-                if (peerConnectionB) {
-                    peerConnectionB.close();
-                    peerConnectionB = null;
-                }
-                updateStatus('statusB', 'Waiting for call', 'connected');
-                updateCallInfo('callInfoB', '', false);
-                answerCallB.disabled = true;
-                rejectCallB.disabled = true;
-                hangupB.disabled = true;
-                remoteAudioB.srcObject = null;
+        function resetCallState() {
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
             }
             
-            if (user === 'A' || user === 'B') {
-                currentCallSessionId = null;
+            currentCallSessionId = null;
+            isInCall = false;
+            isCaller = false;
+            
+            updateStatus('Ready to make/receive calls', 'connected');
+            showCallInfo('', false);
+            hideIncomingCall();
+            showCallControls(false);
+            
+            startCall.disabled = !stompClient?.connected;
+            remoteAudio.srcObject = null;
+            
+            log('Call state reset', 'info');
+        }
+
+        // UI helper functions
+        function updateStatus(message, type) {
+            connectionStatus.textContent = message;
+            connectionStatus.className = `status ${type}`;
+        }
+
+        function showCallInfo(message, show) {
+            callInfoText.textContent = message;
+            if (show) {
+                callInfo.classList.add('show');
+            } else {
+                callInfo.classList.remove('show');
             }
         }
 
-        // Update status display
-        function updateStatus(elementId, message, type) {
-            const element = document.getElementById(elementId);
-            element.textContent = message;
-            element.className = `status ${type}`;
+        function hideIncomingCall() {
+            incomingCall.classList.remove('show');
         }
 
-        // Update call info display
-        function updateCallInfo(elementId, message, show) {
-            const element = document.getElementById(elementId);
-            element.textContent = message;
-            element.style.display = show ? 'block' : 'none';
+        function showCallControls(show) {
+            callControls.style.display = show ? 'block' : 'none';
         }
 
-        // Update WebSocket status
-        function updateWSStatus(message, type) {
+        function showWSStatus(message, type) {
             wsStatus.style.display = type === 'success' ? 'block' : 'none';
             wsError.style.display = type === 'error' ? 'block' : 'none';
             
@@ -918,23 +1034,16 @@
 
         // Initialize when page loads
         window.onload = () => {
-            log('Initializing WebRTC UI...', 'info');
-            initializeAudio();
+            log('WebRTC Voice Call app loaded', 'info');
         };
 
         // Clean up when page unloads
         window.onbeforeunload = () => {
-            if (localStreamA) {
-                localStreamA.getTracks().forEach(track => track.stop());
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
             }
-            if (localStreamB) {
-                localStreamB.getTracks().forEach(track => track.stop());
-            }
-            if (stompClientA) {
-                stompClientA.deactivate();
-            }
-            if (stompClientB) {
-                stompClientB.deactivate();
+            if (stompClient) {
+                stompClient.deactivate();
             }
         };
     </script>
